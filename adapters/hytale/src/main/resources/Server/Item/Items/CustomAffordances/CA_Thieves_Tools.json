@@ -1,0 +1,50 @@
+{
+  "TranslationProperties": {
+    "Name": "customaffordances.items.CA_Thieves_Tools.name",
+    "Description": "customaffordances.items.CA_Thieves_Tools.description"
+  },
+  "Categories": [
+    "Items.Tools"
+  ],
+  "Quality": "Uncommon",
+  "ItemLevel": 15,
+  "Model": "Items/Tools/Repair_Kit/Repair_Kit_Crude.blockymodel",
+  "Texture": "Items/Tools/Repair_Kit/Repair_Kit_Crude_Texture.png",
+  "Icon": "Icons/ItemsGenerated/Tool_Repair_Kit_Crude.png",
+  "PlayerAnimationsId": "Item",
+  "MaxStack": 1,
+  "DropOnDeath": true,
+  "Tags": {
+    "Type": [
+      "Tool"
+    ]
+  },
+  "ItemSoundSetId": "ISS_Weapons_Wood",
+  "Recipe": {
+    "TimeSeconds": 3,
+    "Input": [
+      {
+        "ItemId": "Ingredient_Bar_Iron",
+        "Quantity": 2
+      },
+      {
+        "ItemId": "Ingredient_Leather_Light",
+        "Quantity": 2
+      },
+      {
+        "ItemId": "Ingredient_Fabric_Scrap_Linen",
+        "Quantity": 1
+      }
+    ],
+    "OutputQuantity": 1,
+    "BenchRequirement": [
+      {
+        "Id": "Workbench",
+        "Type": "Crafting",
+        "Categories": [
+          "Workbench_Tools"
+        ]
+      }
+    ]
+  }
+}

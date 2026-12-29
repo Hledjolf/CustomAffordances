@@ -1,0 +1,9 @@
+{
+  "LifeSpan": 6.0,
+  "Spawners": [
+    {
+      "SpawnerId": "CustomAffordances_Waft_Motes"
+    }
+  ],
+  "CullDistance": 24
+}

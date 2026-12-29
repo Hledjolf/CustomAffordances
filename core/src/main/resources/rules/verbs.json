@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "verbs": {
+    "search": {
+      "cue": "rummage"
+    },
+    "examine": {},
+    "read": {
+      "cue": "rustle"
+    },
+    "pray": {
+      "cue": "chime"
+    },
+    "offer": {
+      "cue": "none"
+    },
+    "unlock": {
+      "cue": "click"
+    },
+    "lock": {
+      "cue": "click"
+    },
+    "pull": {
+      "cue": "clank"
+    },
+    "rotate": {
+      "cue": "grind"
+    },
+    "disarm": {
+      "cue": "tinker"
+    },
+    "apply": {},
+    "listen": {},
+    "warm_up": {
+      "cue": "crackle"
+    },
+    "step_on": {
+      "cue": "none"
+    },
+    "store": {
+      "cue": "rustle"
+    },
+    "take": {
+      "cue": "rustle"
+    },
+    "shelve": {
+      "is": "store"
+    },
+    "rummage": {
+      "is": "search"
+    },
+    "notice": {
+      "is": "search"
+    },
+    "inspect": {
+      "is": "examine"
+    },
+    "study": {
+      "is": "examine"
+    },
+    "survey": {
+      "is": "examine"
+    },
+    "appraise": {
+      "is": "examine"
+    },
+    "verify": {
+      "is": "examine"
+    },
+    "measure": {
+      "is": "examine"
+    },
+    "attribute": {
+      "is": "examine"
+    },
+    "track": {
+      "is": "examine"
+    },
+    "browse": {
+      "is": "read"
+    },
+    "translate": {
+      "is": "read"
+    },
+    "decode": {
+      "is": "read"
+    },
+    "interpret": {
+      "is": "read"
+    },
+    "consecrate": {
+      "is": "pray"
+    },
+    "vow": {
+      "is": "pray"
+    },
+    "keep_the_office": {
+      "is": "pray"
+    },
+    "honor_the_fallen": {
+      "is": "pray"
+    },
+    "sing": {
+      "is": "pray"
+    },
+    "pay_respects": {
+      "is": "pray"
+    },
+    "give": {
+      "is": "offer"
+    },
+    "gift": {
+      "is": "offer"
+    },
+    "feed": {
+      "is": "offer"
+    },
+    "fund": {
+      "is": "offer"
+    },
+    "endow": {
+      "is": "offer"
+    },
+    "contribute": {
+      "is": "offer"
+    },
+    "dedicate": {
+      "is": "offer"
+    },
+    "bury": {
+      "is": "offer"
+    },
+    "pour_one_out": {
+      "is": "offer"
+    },
+    "burn": {
+      "is": "offer",
+      "cue": "crackle"
+    },
+    "force": {
+      "is": "unlock"
+    },
+    "pick": {
+      "is": "unlock",
+      "cue": "tinker"
+    },
+    "move": {
+      "is": "pull"
+    },
+    "raise": {
+      "is": "pull"
+    },
+    "reopen": {
+      "is": "pull"
+    },
+    "redirect": {
+      "is": "pull"
+    },
+    "repair": {
+      "is": "apply"
+    },
+    "fix": {
+      "is": "apply"
+    },
+    "rebuild": {
+      "is": "apply"
+    },
+    "reinforce": {
+      "is": "apply"
+    },
+    "replant": {
+      "is": "apply"
+    },
+    "clean": {
+      "is": "apply"
+    },
+    "scrub": {
+      "is": "apply"
+    },
+    "lime": {
+      "is": "apply"
+    },
+    "fumigate": {
+      "is": "apply"
+    },
+    "purify": {
+      "is": "apply"
+    },
+    "reconsecrate": {
+      "is": "apply"
+    },
+    "cure": {
+      "is": "apply"
+    }
+  }
+}

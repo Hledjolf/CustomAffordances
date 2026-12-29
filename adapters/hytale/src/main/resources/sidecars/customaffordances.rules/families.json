@@ -1,0 +1,197 @@
+{
+  "format": "customaffordances.rules",
+  "format_version": "1.0",
+  "families": {
+    "search_furniture": {
+      "ids": [
+        "Furniture_*_Table",
+        "Furniture_Human_Ruins_Desk",
+        "Furniture_Village_Counter",
+        "Furniture_*_Wardrobe",
+        "Furniture_*_Shelf",
+        "Furniture_Village_Shelf_Full",
+        "Furniture_Ancient_Barrel",
+        "Furniture_Tavern_Barrel",
+        "Furniture_Ancient_Crate",
+        "Furniture_Village_Crate",
+        "Furniture_Ancient_Sack",
+        "Deco_Moving_Box",
+        "Deco_Moving_Box1x2",
+        "Deco_Trork_Cage",
+        "Container_Bucket",
+        "Deco_Bucket"
+      ]
+    },
+    "search_piles": {
+      "ids": [
+        "Deco_Trash",
+        "Deco_Trash_Pile_Small",
+        "Deco_Trash_Pile_Large",
+        "Deco_Scrap_Pile_Shiny",
+        "Deco_Treasure",
+        "Deco_Treasure_Pile_Small",
+        "Deco_Treasure_Pile_Large"
+      ]
+    },
+    "statue": {
+      "ids": [
+        "Furniture_Ancient_Statue",
+        "Furniture_Temple_Wind_Statue",
+        "Furniture_Village_Statue",
+        "Furniture_Human_Ruins_Statue",
+        "Furniture_Goblin_Statue_Graffiti",
+        "Furniture_Human_Ruins_Statue_Broken",
+        "Furniture_Temple_Emerald_Statue",
+        "Furniture_Temple_Dark_Statue",
+        "Furniture_Temple_Scarak_Statue",
+        "Furniture_Temple_Emerald_Statue_Head",
+        "Furniture_Kweebec_Statue"
+      ]
+    },
+    "remains": {
+      "ids": [
+        "Deco_Bone_*"
+      ]
+    },
+    "map": {
+      "ids": [
+        "Deco_Map"
+      ]
+    },
+    "sign": {
+      "ids": [
+        "Furniture_*_Sign",
+        "Furniture_Cybercity_Sign_*"
+      ]
+    },
+    "wall_art": {
+      "ids": [
+        "Furniture_*_Painting",
+        "Furniture_Village_Painting_*",
+        "Goblin_Graffiti_Skeleton",
+        "Goblin_Graffiti_Fire",
+        "Furniture_Human_Ruins_Banner",
+        "Furniture_Human_Ruins_Banner_Double",
+        "Furniture_Human_Ruins_Banner_Triple",
+        "Furniture_Outlander_Banner"
+      ]
+    },
+    "pot": {
+      "ids": [
+        "Furniture_*_Pot",
+        "Furniture_*_Pot_Secondary",
+        "Furniture_*_Secondary_Pot",
+        "Furniture_Human_Ruins_Pot_Small"
+      ]
+    },
+    "ashes": {
+      "ids": [
+        "Deco_Campfire_Off"
+      ]
+    },
+    "cauldron": {
+      "ids": [
+        "Alchemy_Cauldron",
+        "Alchemy_Cauldron_Big"
+      ]
+    },
+    "shutter": {
+      "ids": [
+        "Deco_Shutter"
+      ]
+    },
+    "bookshelf": {
+      "ids": [
+        "Furniture_Village_Bookcase",
+        "Furniture_Ancient_Bookshelf",
+        "Furniture_Feran_Bookshelf",
+        "Furniture_Human_Ruins_Bookshelf",
+        "Furniture_Jungle_Bookshelf",
+        "Furniture_Bookshelf_*",
+        "Deco_Book_Pile_Small",
+        "Deco_Book_Pile_Large"
+      ]
+    },
+    "deity_statue": {
+      "ids": [
+        "Furniture_Temple_Dark_Statue_Gaia",
+        "Furniture_Temple_Wind_Statue_Gaia",
+        "Furniture_Temple_Light_Statue"
+      ]
+    },
+    "grave": {
+      "ids": [
+        "Furniture_Village_Tombstone"
+      ]
+    },
+    "hearth": {
+      "ids": [
+        "Furniture_Village_Brazier",
+        "Furniture_Human_Ruins_Brazier",
+        "Furniture_Jungle_Brazier",
+        "Furniture_Temple_Dark_Brazier",
+        "Furniture_Temple_Light_Brazier",
+        "Furniture_Goblin_Brazier",
+        "Bench_Campfire"
+      ]
+    },
+    "door": {
+      "ids": [
+        "Furniture_*_Door",
+        "Furniture_*_Door_Medium",
+        "Furniture_*_Door_Large",
+        "Furniture_Royal_Magic_Medium_Door",
+        "Furniture_Temple_Light_Door_Medilum",
+        "Furniture_Temple_Earth_Door",
+        "Furniture_*_Trapdoor",
+        "Wood_*_Fence_Gate"
+      ]
+    },
+    "coffin": {
+      "ids": [
+        "Furniture_Ancient_Coffin",
+        "Furniture_Human_Ruins_Coffin",
+        "Furniture_Temple_Dark_Coffin",
+        "Furniture_Village_Coffin"
+      ]
+    },
+    "lockable": {
+      "ids": [
+        "Furniture_*_Chest_Small",
+        "Furniture_*_Chest_Large",
+        "Furniture_Christmas_Chest_Small*",
+        "Furniture_*_Door",
+        "Furniture_*_Door_Medium",
+        "Furniture_*_Door_Large",
+        "Furniture_Royal_Magic_Medium_Door",
+        "Furniture_Temple_Light_Door_Medilum",
+        "Furniture_Temple_Earth_Door",
+        "Wood_*_Fence_Gate",
+        "Furniture_*_Trapdoor"
+      ]
+    }
+  },
+  "item_families": {
+    "lockpick": {
+      "ids": [
+        "CA_Lockpick"
+      ]
+    },
+    "thieves_tools": {
+      "ids": [
+        "CA_Thieves_Tools"
+      ]
+    },
+    "book": {
+      "ids": [
+        "Deco_Book_Pile_Small",
+        "Deco_Scroll",
+        "Deco_Map",
+        "Lore_Note_*",
+        "KnowItAll_Book",
+        "KnowItAll_Scroll",
+        "KnowItAll_Sheet"
+      ]
+    }
+  }
+}

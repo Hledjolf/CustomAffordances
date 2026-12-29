@@ -1,0 +1,8 @@
+# What the jar holds, in load order. rules/verbs.json is the core's verb table (game-neutral, in core/src/main/resources).
+# The sidecars are this mod's own customaffordances.rules pack: CommandDeck's content loader hands them over
+# where it's installed (1.4.2), and they're read from here where it isn't. families.json binds family names to block ids;
+# lists.json holds the drop lists the loot outcome rolls through CommandDeck. A server adds its own in <data>/rules/.
+verbs.json
+sidecars/customaffordances.rules/families.json
+sidecars/customaffordances.rules/lists.json
+sidecars/customaffordances.rules/samples.json

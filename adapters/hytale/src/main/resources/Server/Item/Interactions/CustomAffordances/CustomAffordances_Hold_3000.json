@@ -1,0 +1,19 @@
+{
+  "Type": "Charging",
+  "FailOnDamage": true,
+  "HorizontalSpeedMultiplier": 0.5,
+  "Next": {
+    "3.0": {
+      "Type": "OpenCustomUI",
+      "Page": {
+        "Id": "CustomAffordances_Resolve"
+      }
+    }
+  },
+  "Failed": {
+    "Type": "OpenCustomUI",
+    "Page": {
+      "Id": "CustomAffordances_Interrupt"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "_comment": "Demonstration rules: rules written on the spot, each with a short name, so a playtest plan binds one with a run: line and nobody types a rule. /affordances bind <name> [me | for <player>...]. Loaded only when the setting demo_rules is on: on in dev builds, off in releases.",
+  "demos": {
+    "demo_search": {
+      "verb": { "id": "search", "hold_seconds": 2 },
+      "message": "You find a note tucked underneath.",
+      "limits": { "depletion": "per_character" },
+      "outcomes": [ { "weight": 1, "outcome": "Hledjolf:CustomAffordances/loot", "args": { "list": "customaffordances:samples/demo_note", "to": "actor" } } ]
+    },
+    "demo_search_alone": {
+      "verb": { "id": "search", "hold_seconds": 2 },
+      "message": "A loose board. Behind it, nothing but dust.",
+      "limits": { "depletion": "per_character" },
+      "alone": true
+    },
+    "demo_flower_key": {
+      "verb": { "id": "unlock" },
+      "match": { "held": ["Plant_Flower_*"] },
+      "when": [ { "type": "customaffordances.locked" } ],
+      "outcomes": [ { "weight": 1, "outcome": "Hledjolf:CustomAffordances/unlock" } ]
+    },
+    "demo_words": {
+      "verb": { "id": "read", "hold_seconds": 1 },
+      "message": "server.items.Food_Bread.name",
+      "alone": true
+    }
+  }
+}

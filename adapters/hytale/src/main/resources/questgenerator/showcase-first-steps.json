@@ -1,0 +1,296 @@
+{
+  "format": "questgenerator.quests",
+  "format_version": "1.2",
+  "kind": "quest",
+  "id": "showcase-first-steps",
+  "type": "side",
+  "title": "customaffordances.quest.first.title",
+  "summary": "customaffordances.quest.first.summary",
+  "showcase": {
+    "kind": "first"
+  },
+  "engines": [
+    "deck_events"
+  ],
+  "zone": 1,
+  "band": "errand",
+  "scope": {
+    "progress": "personal"
+  },
+  "availability": {
+    "start": "offer",
+    "repeat": "once"
+  },
+  "things": {
+    "key": {
+      "kind": "item"
+    },
+    "thieves_tools": {
+      "kind": "item"
+    },
+    "lockpick": {
+      "kind": "item"
+    },
+    "bread": {
+      "kind": "item"
+    }
+  },
+  "aliases": {
+    "start_spot": {
+      "kind": "location",
+      "anchor": "player"
+    },
+    "at_start": {
+      "kind": "area",
+      "shape": "sphere",
+      "centre": "start_spot",
+      "radius": 2
+    }
+  },
+  "setup": [
+    {
+      "do": "spawn_items",
+      "id": "key",
+      "thing": "key",
+      "count": 1,
+      "in": "at_start",
+      "placement": "ground"
+    },
+    {
+      "do": "spawn_items",
+      "id": "tools",
+      "thing": "thieves_tools",
+      "count": 1,
+      "in": "at_start",
+      "placement": "ground"
+    },
+    {
+      "do": "spawn_items",
+      "id": "picks",
+      "thing": "lockpick",
+      "count": 5,
+      "in": "at_start",
+      "placement": "ground"
+    },
+    {
+      "do": "spawn_items",
+      "id": "bread",
+      "thing": "bread",
+      "count": 2,
+      "in": "at_start",
+      "placement": "ground"
+    }
+  ],
+  "cleanup": [
+    {
+      "do": "despawn",
+      "spawns": [
+        "key",
+        "tools",
+        "picks",
+        "bread"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "browse",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "browse"
+          },
+          "show": "customaffordances.quest.first.browse.show",
+          "hint": "customaffordances.quest.first.browse.hint"
+        }
+      ]
+    },
+    {
+      "id": "search",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "search",
+            "outcome": "Hledjolf:CustomAffordances/loot",
+            "gave": true
+          },
+          "show": "customaffordances.quest.first.search.show",
+          "hint": "customaffordances.quest.first.search.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "browse",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "examine",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "examine"
+          },
+          "show": "customaffordances.quest.first.examine.show",
+          "hint": "customaffordances.quest.first.examine.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "search",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "offer",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "offer"
+          },
+          "show": "customaffordances.quest.first.offer.show",
+          "hint": "customaffordances.quest.first.offer.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "examine",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "lock",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "lock",
+            "outcome": "Hledjolf:CustomAffordances/lock"
+          },
+          "show": "customaffordances.quest.first.lock.show",
+          "hint": "customaffordances.quest.first.lock.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "offer",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "pick",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "pick",
+            "outcome": "Hledjolf:CustomAffordances/unlock"
+          },
+          "show": "customaffordances.quest.first.pick.show",
+          "hint": "customaffordances.quest.first.pick.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "lock",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "rig",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "rig",
+            "outcome": "Hledjolf:CustomAffordances/arm"
+          },
+          "show": "customaffordances.quest.first.rig.show",
+          "hint": "customaffordances.quest.first.rig.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "pick",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "disarm",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "disarm",
+            "outcome": "Hledjolf:CustomAffordances/disarm"
+          },
+          "show": "customaffordances.quest.first.disarm.show",
+          "hint": "customaffordances.quest.first.disarm.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "rig",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "listen",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "listen"
+          },
+          "show": "customaffordances.quest.first.listen.show",
+          "hint": "customaffordances.quest.first.listen.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "disarm",
+        "is": "complete"
+      }
+    },
+    {
+      "id": "done",
+      "requires": {
+        "type": "step",
+        "step": "listen",
+        "is": "complete"
+      },
+      "terminal": "complete"
+    }
+  ],
+  "bindings": {
+    "hytale": {
+      "things": {
+        "key": {
+          "item": "Coffer_Key"
+        },
+        "thieves_tools": {
+          "item": "CA_Thieves_Tools"
+        },
+        "lockpick": {
+          "item": "CA_Lockpick"
+        },
+        "bread": {
+          "item": "Food_Bread"
+        }
+      }
+    }
+  }
+}

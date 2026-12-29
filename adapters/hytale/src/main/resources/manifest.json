@@ -1,0 +1,14 @@
+{
+  "Group": "Hledjolf",
+  "Name": "CustomAffordances",
+  "Version": "${version}",
+  "Description": "New things to do with existing blocks: search a crate, browse a bookshelf, pray at a statue, unlock a chest with its key. Other mods add what can come of it.",
+  "Authors": [
+    { "Name": "Hledjolf" }
+  ],
+  "Main": "customaffordances.hytale.CustomAffordancesPlugin",
+  "ServerVersion": "*",
+  "IncludesAssetPack": true,
+  "Dependencies": {},
+  "OptionalDependencies": { "Hledjolf:CommandDeck": ">=1.2.0" }
+}

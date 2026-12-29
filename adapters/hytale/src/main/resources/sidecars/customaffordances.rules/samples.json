@@ -1,0 +1,1140 @@
+{
+  "format": "customaffordances.rules",
+  "format_version": "1.0",
+  "rules": [
+    {
+      "id": "rummage",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "search_piles"
+        ]
+      },
+      "verb": {
+        "id": "rummage",
+        "hold_seconds": 1.5
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "contents": {
+        "share": 0.5
+      },
+      "outcomes": [
+        {
+          "weight": 50,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.search.dust"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.search.crumbs"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "junk"
+          },
+          "bonus": "customaffordances:find"
+        },
+        {
+          "weight": 10,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "furniture_finds"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.message.nothing"
+    },
+    {
+      "id": "search",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "search_furniture"
+        ]
+      },
+      "verb": {
+        "id": "search",
+        "hold_seconds": 1.5
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "contents": {
+        "share": 0.5
+      },
+      "outcomes": [
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.search.dust"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.search.crumbs"
+          }
+        },
+        {
+          "weight": 10,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.search.scratch"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "furniture_finds"
+          },
+          "bonus": "customaffordances:find"
+        },
+        {
+          "weight": 10,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "junk"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.message.nothing"
+    },
+    {
+      "id": "study_map",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "map"
+        ]
+      },
+      "verb": {
+        "id": "study",
+        "hold_seconds": 2
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.study.routes"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.weathered"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "this_region"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ]
+    },
+    {
+      "id": "read_sign",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "sign"
+        ]
+      },
+      "verb": {
+        "id": "read",
+        "hold_seconds": 1
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.read.plain"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.read.flaked"
+          }
+        },
+        {
+          "weight": 15,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.read.carved"
+          }
+        },
+        {
+          "weight": 15,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "this_region"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ]
+    },
+    {
+      "id": "examine",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "statue",
+          "wall_art"
+        ]
+      },
+      "verb": {
+        "id": "examine",
+        "hold_seconds": 1
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.weathered"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.maker"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.nothing"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "what_this_is"
+          },
+          "bonus": "customaffordances:find"
+        },
+        {
+          "weight": 100,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.lead"
+          },
+          "when": [
+            {
+              "type": "knowitall.identified",
+              "subject": "block:Furniture_Temple_Wind_Statue"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "examine_remains",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "remains"
+        ]
+      },
+      "verb": {
+        "id": "examine",
+        "hold_seconds": 1
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.gnawed"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.clean"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.bones_nothing"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "who_this_was"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "bookshelf"
+        ]
+      },
+      "verb": {
+        "id": "browse",
+        "hold_seconds": 2
+      },
+      "list_holdings": true,
+      "limits": {
+        "depletion": "per_character"
+      },
+      "contents": {
+        "share": 0.5
+      },
+      "outcomes": [
+        {
+          "weight": 50,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.browse.margins"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.browse.recipe"
+          }
+        },
+        {
+          "weight": 17,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "local_history"
+          },
+          "bonus": "customaffordances:find"
+        },
+        {
+          "weight": 3,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "bookshelf_finds"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.sample.browse.nothing"
+    },
+    {
+      "id": "shelve",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "bookshelf"
+        ],
+        "held": [
+          "#book"
+        ]
+      },
+      "verb": {
+        "id": "shelve",
+        "hold_seconds": 1
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/store",
+          "args": {
+            "accepts": [
+              "#book"
+            ],
+            "capacity": 200,
+            "count": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "shelve_stack",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "second",
+      "match": {
+        "families": [
+          "bookshelf"
+        ],
+        "held": [
+          "#book"
+        ]
+      },
+      "verb": {
+        "id": "shelve",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/store",
+          "args": {
+            "accepts": [
+              "#book"
+            ],
+            "capacity": 200,
+            "count": "stack"
+          }
+        }
+      ]
+    },
+    {
+      "id": "take",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "second",
+      "match": {
+        "families": [
+          "bookshelf"
+        ]
+      },
+      "verb": {
+        "id": "take",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/retrieve",
+          "args": {
+            "pick": "newest",
+            "count": 1
+          }
+        }
+      ],
+      "message": "customaffordances.sample.shelf.empty"
+    },
+    {
+      "id": "pray",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "deity_statue"
+        ]
+      },
+      "verb": {
+        "id": "pray",
+        "hold_seconds": 2
+      },
+      "limits": {
+        "cooldown_seconds": 300
+      },
+      "outcomes": [
+        {
+          "weight": 50,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.quiet"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.nothing"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "Hledjolf:BuffEffects/apply_effect",
+          "args": {
+            "effect": "blessed",
+            "seconds": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "pay_respects",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "grave"
+        ]
+      },
+      "verb": {
+        "id": "pay_respects",
+        "hold_seconds": 2
+      },
+      "limits": {
+        "cooldown_seconds": 300
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.quiet"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.nothing"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "who_lies_here"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pay_respects_coffin",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "coffin"
+        ]
+      },
+      "trigger": "third",
+      "verb": {
+        "id": "pay_respects",
+        "hold_seconds": 0
+      },
+      "limits": {
+        "cooldown_seconds": 300
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.quiet"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pray.nothing"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:KnowItAll/recover_lore",
+          "args": {
+            "topic": "who_lies_here"
+          }
+        }
+      ]
+    },
+    {
+      "id": "offer",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "deity_statue",
+          "grave"
+        ],
+        "held": [
+          "Food_*",
+          "Plant_Flower_*"
+        ]
+      },
+      "verb": {
+        "id": "offer",
+        "hold_seconds": 2,
+        "consumes_held": true
+      },
+      "limits": {
+        "cooldown_seconds": 120
+      },
+      "outcomes": [
+        {
+          "weight": 50,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.offer.accepted"
+          },
+          "mark": {
+            "cue": "glow",
+            "seconds": 120,
+            "for": "actor"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.offer.ignored"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:BuffEffects/apply_effect",
+          "args": {
+            "effect": "favoured",
+            "seconds": 300
+          },
+          "mark": {
+            "cue": "glow",
+            "seconds": 120,
+            "for": "actor"
+          }
+        }
+      ]
+    },
+    {
+      "id": "offer_third",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "coffin"
+        ],
+        "held": [
+          "Food_*",
+          "Plant_Flower_*"
+        ]
+      },
+      "verb": {
+        "id": "offer",
+        "hold_seconds": 0,
+        "consumes_held": true
+      },
+      "limits": {
+        "cooldown_seconds": 120
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.offer.accepted"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.offer.ignored"
+          }
+        }
+      ]
+    },
+    {
+      "id": "burn_offering",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "hearth"
+        ],
+        "held": [
+          "Food_*",
+          "Plant_Flower_*"
+        ]
+      },
+      "verb": {
+        "id": "burn",
+        "hold_seconds": 0,
+        "consumes_held": true
+      },
+      "limits": {
+        "cooldown_seconds": 120
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.burn.smoke"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.offer.ignored"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:BuffEffects/apply_effect",
+          "args": {
+            "effect": "warmed",
+            "seconds": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "unlock",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "lockable"
+        ],
+        "held": [
+          "Coffer_Key"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.locked"
+        }
+      ],
+      "verb": {
+        "id": "unlock",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/unlock"
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "lockable"
+        ],
+        "held": [
+          "Coffer_Key"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.locked",
+          "inverse": true
+        }
+      ],
+      "verb": {
+        "id": "lock",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/lock"
+        }
+      ]
+    },
+    {
+      "id": "pick_lock",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "lockable"
+        ],
+        "held": [
+          "#lockpick"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.locked"
+        }
+      ],
+      "verb": {
+        "id": "pick",
+        "hold_seconds": 3
+      },
+      "outcomes": [
+        {
+          "weight": 40,
+          "outcome": "Hledjolf:CustomAffordances/unlock",
+          "bonus": "customaffordances:pick"
+        },
+        {
+          "weight": 40,
+          "outcome": "none",
+          "args": {
+            "text": "customaffordances.message.pick_failed"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:CustomAffordances/consume_held",
+          "args": {
+            "text": "customaffordances.message.pick_broke"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rig_trap",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "lockable"
+        ],
+        "held": [
+          "#thieves_tools"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.trapped",
+          "inverse": true
+        }
+      ],
+      "verb": {
+        "id": "rig",
+        "label": "Rig a trap",
+        "hold_seconds": 0,
+        "cue": "tinker"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/arm",
+          "args": {
+            "outcome": "Hledjolf:CustomAffordances/damage",
+            "args": {
+              "amount": 3
+            },
+            "once": true,
+            "blocks_use": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "disarm",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "lockable"
+        ],
+        "held": [
+          "#thieves_tools"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.trapped"
+        }
+      ],
+      "verb": {
+        "id": "disarm",
+        "hold_seconds": 3
+      },
+      "outcomes": [
+        {
+          "weight": 70,
+          "outcome": "Hledjolf:CustomAffordances/disarm",
+          "bonus": "customaffordances:disarm"
+        },
+        {
+          "weight": 30,
+          "outcome": "Hledjolf:CustomAffordances/spring"
+        }
+      ]
+    },
+    {
+      "id": "listen_door",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "door"
+        ]
+      },
+      "verb": {
+        "id": "listen",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.listen.movement"
+          },
+          "when": [
+            {
+              "type": "customaffordances.creatures_near",
+              "radius": 10,
+              "min": 1
+            }
+          ]
+        },
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.listen.quiet"
+          },
+          "when": [
+            {
+              "type": "customaffordances.creatures_near",
+              "radius": 10,
+              "inverse": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "look_in_pot",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "pot"
+        ]
+      },
+      "verb": {
+        "id": "rummage",
+        "hold_seconds": 1
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "contents": {
+        "share": 0.5
+      },
+      "outcomes": [
+        {
+          "weight": 45,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pot.empty"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.pot.seeds"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "pot_finds"
+          },
+          "bonus": "customaffordances:find"
+        },
+        {
+          "weight": 5,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "furniture_finds"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.message.nothing"
+    },
+    {
+      "id": "sift_ashes",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "ashes"
+        ]
+      },
+      "verb": {
+        "id": "rummage",
+        "hold_seconds": 1.5
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 60,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.ashes.cold"
+          }
+        },
+        {
+          "weight": 30,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.ashes.scrap"
+          }
+        },
+        {
+          "weight": 10,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "ash_finds"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.message.nothing"
+    },
+    {
+      "id": "examine_cauldron",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "cauldron"
+        ]
+      },
+      "verb": {
+        "id": "examine",
+        "hold_seconds": 1
+      },
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.cauldron.crust"
+          }
+        },
+        {
+          "weight": 40,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.cauldron.cold"
+          }
+        },
+        {
+          "weight": 20,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.examine.nothing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "listen_shutter",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "shutter"
+        ]
+      },
+      "verb": {
+        "id": "listen",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.listen.movement"
+          },
+          "when": [
+            {
+              "type": "customaffordances.creatures_near",
+              "radius": 10,
+              "min": 1
+            }
+          ]
+        },
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.listen.quiet"
+          },
+          "when": [
+            {
+              "type": "customaffordances.creatures_near",
+              "radius": 10,
+              "inverse": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pull",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "target": "bound"
+      },
+      "verb": {
+        "id": "pull",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:AnimatedDeco/operate"
+        }
+      ]
+    }
+  ]
+}

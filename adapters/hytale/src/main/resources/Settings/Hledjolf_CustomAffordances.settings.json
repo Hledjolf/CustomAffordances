@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "plugin": "Hledjolf:CustomAffordances",
+  "title": "CustomAffordances",
+  "config": "settings.json",
+  "sections": [
+    { "id": "finds", "label": "Finds", "description": "What searching, browsing and the like give, and when." },
+    { "id": "locks", "label": "Locks and traps", "description": "Who may lock, trap and pick what." },
+    { "id": "senses", "label": "Listening", "description": "What a player hears at a door." },
+    { "id": "looks", "label": "Sounds and sparkles", "description": "What players see and hear." },
+    { "id": "server", "label": "Start-up", "description": "How the server starts." }
+  ],
+  "keys": {
+    "restart_resets_searches": {
+      "label": "Restarting the server resets once-per-player searches",
+      "description": "On: after a restart, everyone can search, browse or examine again what they already had. Off: once found, found for good. Takes effect at the next start.",
+      "section": "finds", "type": "bool", "default": false, "restart": true
+    },
+    "placed_blocks_hold_finds": {
+      "label": "Blocks players placed give finds",
+      "description": "On: a shelf or crate a player placed finds things like one that came with the world. Off (the default) stops finds being farmed. For test worlds.",
+      "section": "finds", "type": "bool", "default": false, "restart": false
+    },
+    "locks_on_player_made": {
+      "label": "Locks on chests and doors players placed",
+      "description": "Off by default: locking a shared chest is griefing.",
+      "section": "locks", "type": "bool", "default": false, "restart": false
+    },
+    "traps_on_player_made": {
+      "label": "Traps on chests and doors players placed",
+      "section": "locks", "type": "bool", "default": false, "restart": false
+    },
+    "pick_player_locks": {
+      "label": "Players' locks can be picked",
+      "description": "Whoever put a lock on may always pick it.",
+      "section": "locks", "type": "bool", "default": false, "restart": false
+    },
+    "listen_hears_players": {
+      "label": "Listening at a door hears players too",
+      "description": "Off: Listen hears only creatures on the other side. On: other players too, never the one listening.",
+      "section": "senses", "type": "bool", "default": false, "restart": false
+    },
+    "cues": {
+      "label": "Sounds and particles at the block",
+      "description": "As a hold starts and a verb completes, for the acting player only.",
+      "section": "looks", "type": "bool", "default": true, "restart": false
+    },
+    "easy_mode_sparkles": {
+      "label": "Easy-mode sparkles",
+      "description": "Blocks a quest or an operator pointed a player at sparkle, for that player. Saved, but not drawn in this version.",
+      "section": "looks", "type": "bool", "default": false, "restart": false
+    },
+    "sparkle_seconds": {
+      "label": "Seconds between sparkles",
+      "section": "looks", "type": "float", "min": 1, "max": 60, "step": 1, "default": 5, "restart": false
+    },
+    "refuse_until_ready": {
+      "label": "Hold players at the door while starting",
+      "description": "At start-up, players who connect are told the server is still starting, for up to 30 seconds, until the mod is ready.",
+      "section": "server", "type": "bool", "default": true, "restart": true
+    },
+    "unrecorded_is_world": { "hidden": true },
+    "demo_rules": { "hidden": true }
+  }
+}

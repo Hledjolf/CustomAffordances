@@ -1,0 +1,156 @@
+{
+  "format": "customaffordances.rules",
+  "format_version": "1.0",
+  "lists": {
+    "junk": {
+      "type": "choice",
+      "children": [
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Stick",
+          "min": 1,
+          "max": 2,
+          "weight": 40
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Fibre",
+          "min": 1,
+          "max": 3,
+          "weight": 30
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Scraps",
+          "min": 1,
+          "max": 2,
+          "weight": 20
+        },
+        {
+          "type": "single",
+          "item": "hytale:Rubble_Stone",
+          "min": 1,
+          "max": 1,
+          "weight": 10
+        }
+      ]
+    },
+    "furniture_finds": {
+      "type": "choice",
+      "children": [
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Fabric_Scrap_Linen",
+          "min": 1,
+          "max": 2,
+          "weight": 35
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Salt",
+          "min": 1,
+          "max": 1,
+          "weight": 20
+        },
+        {
+          "type": "single",
+          "item": "hytale:Food_Bread",
+          "min": 1,
+          "max": 1,
+          "weight": 15
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Strap_Leather",
+          "min": 1,
+          "max": 1,
+          "weight": 15
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Stick",
+          "min": 2,
+          "max": 3,
+          "weight": 15
+        }
+      ]
+    },
+    "bookshelf_finds": {
+      "type": "choice",
+      "children": [
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Fabric_Scrap_Linen",
+          "min": 1,
+          "max": 1,
+          "weight": 60
+        },
+        {
+          "type": "single",
+          "item": "hytale:Deco_Book_Pile_Small",
+          "min": 1,
+          "max": 1,
+          "weight": 40
+        }
+      ]
+    },
+    "pot_finds": {
+      "type": "choice",
+      "children": [
+        {
+          "type": "single",
+          "item": "hytale:Plant_Seeds_Wheat",
+          "min": 1,
+          "max": 3,
+          "weight": 40
+        },
+        {
+          "type": "single",
+          "item": "hytale:Plant_Seeds_Carrot",
+          "min": 1,
+          "max": 2,
+          "weight": 30
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Salt",
+          "min": 1,
+          "max": 1,
+          "weight": 20
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Spices",
+          "min": 1,
+          "max": 1,
+          "weight": 10
+        }
+      ]
+    },
+    "ash_finds": {
+      "type": "choice",
+      "children": [
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Charcoal",
+          "min": 1,
+          "max": 3,
+          "weight": 70
+        },
+        {
+          "type": "single",
+          "item": "hytale:Ingredient_Scraps",
+          "min": 1,
+          "max": 1,
+          "weight": 30
+        }
+      ]
+    },
+    "demo_note": {
+      "type": "single",
+      "item": "hytale:Lore_Note_Goblin_Feastmaster_Menu",
+      "min": 1,
+      "max": 1
+    }
+  }
+}

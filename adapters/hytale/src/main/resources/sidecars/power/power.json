@@ -1,0 +1,12 @@
+{
+  "format": "commanddeck.power",
+  "format_version": "1.0",
+  "items": {
+    "CA_Lockpick": {
+      "for_show": false
+    },
+    "CA_Thieves_Tools": {
+      "for_show": false
+    }
+  }
+}
