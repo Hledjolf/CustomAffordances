@@ -40,6 +40,11 @@
       "description": "Off: Listen hears only creatures on the other side. On: other players too, never the one listening.",
       "section": "senses", "type": "bool", "default": false, "restart": false
     },
+    "furniture_answers_early": {
+      "label": "All furniture answers F early",
+      "description": "For servers whose quests or scripts add verbs while people play. Off: a block type that gets its first verb then waits until nobody is on. On: furniture and decoration answer F from the start, without a prompt. Experimental.",
+      "section": "senses", "type": "bool", "default": false, "restart": true
+    },
     "cues": {
       "label": "Sounds and particles at the block",
       "description": "As a hold starts and a verb completes, for the acting player only.",
@@ -47,7 +52,7 @@
     },
     "easy_mode_sparkles": {
       "label": "Easy-mode sparkles",
-      "description": "Blocks a quest or an operator pointed a player at sparkle, for that player. Saved, but not drawn in this version.",
+      "description": "Blocks a quest or an operator pointed a player at sparkle, for that player.",
       "section": "looks", "type": "bool", "default": false, "restart": false
     },
     "sparkle_seconds": {

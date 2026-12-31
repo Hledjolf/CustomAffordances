@@ -30,6 +30,9 @@ final class Vetoes {
     /** Types some rule could touch: only their placements are recorded. Set at start-up and on reload. */
     static volatile Set<String> watched = Set.of();
 
+    /** Types a lock may go on ({@code lockable}): the record keeps who placed these, and nobody else's. */
+    static volatile Set<String> lockable = Set.of();
+
     private Vetoes() {
     }
 
@@ -72,6 +75,7 @@ final class Vetoes {
             Engine.run(a -> a.targetLost(t, player == null ? Bindings.LossReason.ENVIRONMENT : Bindings.LossReason.PLAYER, player == null ? null : actor));
             LossWatch.reported(t);
             Holdings.broken(t); // what it held drops where it stood
+            Above.broken(w, at.x, at.y, at.z); // and what was set on it goes too
             if (watched.contains(t.type)) Engine.ports().markPlaced(w.getName(), t.position(), false);
         }
     }
@@ -134,7 +138,13 @@ final class Vetoes {
                 Say.throttled(player, d.message);
                 return;
             }
-            if (player != null && watched.contains(placing)) Engine.ports().markPlaced(w.getName(), t.position(), true);
+            if (player != null && watched.contains(placing)) Engine.ports().markPlaced(w.getName(), t.position(), true, lockable.contains(placing) ? actor : null);
+            if (player != null && Above.tableware(placing)) {
+                // The event comes before the block does: look once it stands there.
+                ItemStack one = e.getItemInHand().withQuantity(1);
+                int x = at.x, y = at.y, z = at.z;
+                w.execute(() -> Above.setByHand(w, x, y, z, one, actor));
+            }
         }
     }
 }

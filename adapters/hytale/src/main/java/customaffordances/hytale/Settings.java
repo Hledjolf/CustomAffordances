@@ -13,7 +13,7 @@ import java.util.function.Consumer;
  * can see every one. {@code /affordances allow-built} changes the two lock and trap switches in game.
  */
 final class Settings {
-    /** Locks on blocks players placed (section 9: off by default; trapping a shared chest is griefing). */
+    /** Locks on blocks players placed (off by default; trapping a shared chest is griefing). */
     volatile boolean locksOnPlayerMade;
     volatile boolean trapsOnPlayerMade;
     /**
@@ -23,7 +23,7 @@ final class Settings {
     volatile Boolean unrecordedIsWorld;
     /** The particles and sounds at the block as a hold starts and a verb completes, for the acting player only. */
     volatile boolean cues = true;
-    /** Player-applied locks can be picked (section 15: off; picking another player's chest is theft). */
+    /** Player-applied locks can be picked (off; picking another player's chest is theft). */
     volatile boolean pickPlayerLocks;
     /** Easy-mode sparkles: blocks where a rule would give the looking player something now sparkle, for them. */
     volatile boolean sparkles;
@@ -37,14 +37,19 @@ final class Settings {
      * build, off in a release.
      */
     volatile Boolean demoRules;
-    /** Seconds between two sparkles on one block (section 27: 5). */
+    /** Seconds between two sparkles on one block (5). */
     volatile double sparkleSeconds = 5;
-    /** Section 28: blocks players placed give general finds and lore too (off; on for test worlds). */
+    /** Blocks players placed give general finds and lore too (off; on for test worlds). */
     volatile boolean placedBlocksHoldFinds;
     /** Restarting the server resets what each player has already searched (off: once found, found for good). */
     volatile boolean restartResetsSearches;
     /** Listen hears other players on the far side too, not only creatures (off). */
     volatile boolean listenHearsPlayers;
+    /**
+     * Furniture and decoration no rule names answers F from the start, with no prompt, so a rule or a binding added
+     * while people play works at once (off: how the empty prompt looks in a client isn't settled).
+     */
+    volatile boolean quietFurniture;
     /** True when this jar is a dev build; set at start-up. */
     static volatile boolean devBuild;
 
@@ -71,6 +76,7 @@ final class Settings {
                     refuseUntilReady = flag(m, "refuse_until_ready", refuseUntilReady);
                     restartResetsSearches = flag(m, "restart_resets_searches", restartResetsSearches);
                     listenHearsPlayers = flag(m, "listen_hears_players", listenHearsPlayers);
+                    quietFurniture = flag(m, "furniture_answers_early", quietFurniture);
                     Object d = m.get("demo_rules");
                     demoRules = d instanceof Boolean ? (Boolean) d : null;
                     Object ss = m.get("sparkle_seconds");
@@ -105,6 +111,7 @@ final class Settings {
         m.put("refuse_until_ready", refuseUntilReady);
         m.put("restart_resets_searches", restartResetsSearches);
         m.put("listen_hears_players", listenHearsPlayers);
+        m.put("furniture_answers_early", quietFurniture);
         m.put("demo_rules", demoRules == null ? "auto" : demoRules);
         m.put("sparkle_seconds", sparkleSeconds);
         try {

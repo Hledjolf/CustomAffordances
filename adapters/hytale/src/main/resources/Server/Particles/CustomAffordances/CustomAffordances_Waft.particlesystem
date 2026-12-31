@@ -5,5 +5,6 @@
       "SpawnerId": "CustomAffordances_Waft_Motes"
     }
   ],
-  "CullDistance": 24
+  "CullDistance": 24,
+  "BoundingRadius": 2
 }

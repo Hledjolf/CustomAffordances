@@ -153,6 +153,10 @@ final class JointTest {
         check("at start-up our overlay was registered once, on top of AnimatedDeco's (no swap)", Patch.generationCount() == 1,
             Patch.generationCount() + " generations");
 
+        // Read before the blocks are looked at: their chunks can take so long to load that AnimatedDeco re-registers meanwhile.
+        long beforeRereg = Patch.lastPackEvent();
+        for (int x : new int[] {300, 308, 320}) stayLoaded(w, x, 200, 0);
+
         // The helper's blocks, placed at boot: vanilla at x=300, Wobble at 302, the variant set to Wobble at 304.
         for (int x : new int[] {300, 302, 304}) {
             String t = typeAt(w, x, 200, 0);
@@ -171,7 +175,6 @@ final class JointTest {
 
         // AnimatedDeco re-registers its pack about 40 s after its start (adjoint.reregister): wait for that pack event
         // itself (on a busy machine it came 8 s late, and a fixed wait checked before it), then for us to settle again.
-        long beforeRereg = Patch.lastPackEvent();
         long waitUntil = System.currentTimeMillis() + 90_000;
         while (Patch.lastPackEvent() == beforeRereg && System.currentTimeMillis() < waitUntil) Thread.sleep(250);
         long reregAt = Patch.lastPackEvent() == beforeRereg ? -1 : Patch.lastPackEvent() - t0;
@@ -253,6 +256,19 @@ final class JointTest {
             Thread.sleep(250);
         }
         return -1;
+    }
+
+    /** Nobody is connected, so the game would unload the helper's blocks before the last checks. */
+    private static void stayLoaded(World w, int x, int y, int z) throws Exception {
+        SecuredProbe.loadTicking(w, x, z);
+        w.getChunkStore().getChunkSectionReferenceAtBlockAsync(x, y, z).get(120, TimeUnit.SECONDS);
+        SecuredProbe.onWorld(w, () -> {
+            var ref = w.getChunkStore().getChunkSectionReference(x >> 5, y >> 5, z >> 5);
+            var sec = ref == null || !ref.isValid() ? null : w.getChunkStore().getStore().getComponent(ref,
+                com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection.getComponentType());
+            if (sec != null) sec.addKeepLoaded();
+            return sec != null;
+        });
     }
 
     /** The block type id at a position, read on the world thread; null if the chunk isn't loaded. */

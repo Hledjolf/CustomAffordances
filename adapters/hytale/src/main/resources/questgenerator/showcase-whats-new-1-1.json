@@ -1,0 +1,380 @@
+{
+  "format": "questgenerator.quests",
+  "format_version": "1.2",
+  "kind": "quest",
+  "id": "showcase-whats-new-1-1",
+  "type": "side",
+  "title": "customaffordances.quest.new11.title",
+  "summary": "customaffordances.quest.new11.summary",
+  "showcase": {
+    "kind": "whats_new",
+    "version": "1.1.0"
+  },
+  "engines": [
+    "affordances",
+    "deck_events"
+  ],
+  "zone": 1,
+  "band": "errand",
+  "scope": {
+    "progress": "personal"
+  },
+  "availability": {
+    "start": "offer",
+    "repeat": "once"
+  },
+  "things": {
+    "scrap": {
+      "kind": "item"
+    },
+    "mug": {
+      "kind": "item"
+    },
+    "counter": {
+      "kind": "block"
+    },
+    "table": {
+      "kind": "block"
+    },
+    "jar": {
+      "kind": "block"
+    },
+    "crate": {
+      "kind": "block"
+    },
+    "chest": {
+      "kind": "block"
+    }
+  },
+  "aliases": {
+    "start_spot": {
+      "kind": "location",
+      "anchor": "player"
+    },
+    "at_start": {
+      "kind": "area",
+      "shape": "sphere",
+      "centre": "start_spot",
+      "radius": 2
+    },
+    "bar": {
+      "kind": "location",
+      "anchor": "player",
+      "offset": [
+        5,
+        0,
+        0
+      ]
+    },
+    "table_spot": {
+      "kind": "location",
+      "anchor": "player",
+      "offset": [
+        5,
+        0,
+        5
+      ]
+    },
+    "jar_spot": {
+      "kind": "location",
+      "anchor": "player",
+      "offset": [
+        0,
+        0,
+        5
+      ]
+    },
+    "chest_spot": {
+      "kind": "location",
+      "anchor": "player",
+      "offset": [
+        -5,
+        0,
+        0
+      ]
+    },
+    "crate_spot": {
+      "kind": "location",
+      "anchor": "player",
+      "offset": [
+        0,
+        0,
+        -5
+      ]
+    }
+  },
+  "setup": [
+    {
+      "do": "spawn_items",
+      "id": "scrap",
+      "thing": "scrap",
+      "count": 1,
+      "in": "at_start",
+      "placement": "ground"
+    },
+    {
+      "do": "spawn_items",
+      "id": "mug",
+      "thing": "mug",
+      "count": 1,
+      "in": "at_start",
+      "placement": "ground"
+    }
+  ],
+  "cleanup": [
+    {
+      "do": "despawn",
+      "spawns": [
+        "scrap",
+        "mug"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "wipe",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "wipe",
+            "gave": true
+          },
+          "show": "customaffordances.quest.new11.wipe.show",
+          "hint": "customaffordances.quest.new11.wipe.hint"
+        }
+      ],
+      "on_start": [
+        {
+          "do": "place_block",
+          "block": "counter",
+          "at": "bar"
+        },
+        {
+          "do": "highlight",
+          "alias": "bar"
+        }
+      ]
+    },
+    {
+      "id": "serve",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "serve",
+            "stored": true
+          },
+          "show": "customaffordances.quest.new11.serve.show",
+          "hint": "customaffordances.quest.new11.serve.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "wipe",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "place_block",
+          "block": "table",
+          "at": "table_spot"
+        },
+        {
+          "do": "highlight",
+          "alias": "table_spot"
+        }
+      ]
+    },
+    {
+      "id": "clear",
+      "objectives": [
+        {
+          "type": "event",
+          "event": "customaffordances.completed",
+          "match": {
+            "verb": "clear",
+            "gave": true
+          },
+          "show": "customaffordances.quest.new11.clear.show",
+          "hint": "customaffordances.quest.new11.clear.hint"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "serve",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "highlight",
+          "alias": "table_spot"
+        }
+      ]
+    },
+    {
+      "id": "open",
+      "objectives": [
+        {
+          "type": "perform",
+          "at": "jar_spot",
+          "block": "jar",
+          "if_destroyed": "restore",
+          "if_lost": "fail",
+          "show": "customaffordances.quest.new11.open.show",
+          "hint": "customaffordances.quest.new11.open.hint",
+          "rule": "Hledjolf:CustomAffordances/open_jar"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "clear",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "place_block",
+          "block": "jar",
+          "at": "jar_spot"
+        },
+        {
+          "do": "highlight",
+          "alias": "jar_spot"
+        }
+      ]
+    },
+    {
+      "id": "look",
+      "objectives": [
+        {
+          "type": "perform",
+          "at": "jar_spot",
+          "block": "jar",
+          "if_destroyed": "restore",
+          "if_lost": "fail",
+          "show": "customaffordances.quest.new11.look.show",
+          "hint": "customaffordances.quest.new11.look.hint",
+          "rule": "Hledjolf:CustomAffordances/search_jar"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "open",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "highlight",
+          "alias": "jar_spot"
+        }
+      ]
+    },
+    {
+      "id": "tread",
+      "objectives": [
+        {
+          "type": "perform",
+          "at": "crate_spot",
+          "block": "crate",
+          "if_destroyed": "restore",
+          "if_lost": "fail",
+          "show": "customaffordances.quest.new11.tread.show",
+          "hint": "customaffordances.quest.new11.tread.hint",
+          "rule": "Hledjolf:CustomAffordances/loose_board"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "look",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "place_block",
+          "block": "crate",
+          "at": "crate_spot"
+        },
+        {
+          "do": "highlight",
+          "alias": "crate_spot"
+        }
+      ]
+    },
+    {
+      "id": "chest",
+      "objectives": [
+        {
+          "type": "perform",
+          "at": "chest_spot",
+          "block": "chest",
+          "if_destroyed": "restore",
+          "if_lost": "fail",
+          "show": "customaffordances.quest.new11.chest.show",
+          "hint": "customaffordances.quest.new11.chest.hint",
+          "verb": "search",
+          "message": "customaffordances.quest.new11.chest.found"
+        }
+      ],
+      "requires": {
+        "type": "step",
+        "step": "tread",
+        "is": "complete"
+      },
+      "on_start": [
+        {
+          "do": "place_block",
+          "block": "chest",
+          "at": "chest_spot"
+        },
+        {
+          "do": "highlight",
+          "alias": "chest_spot"
+        }
+      ]
+    },
+    {
+      "id": "done",
+      "requires": {
+        "type": "step",
+        "step": "chest",
+        "is": "complete"
+      },
+      "terminal": "complete",
+      "on_start": [
+        {
+          "do": "message",
+          "line": "customaffordances.quest.new11.done"
+        }
+      ]
+    }
+  ],
+  "bindings": {
+    "hytale": {
+      "things": {
+        "scrap": {
+          "item": "Ingredient_Fabric_Scrap_Linen"
+        },
+        "mug": {
+          "item": "Deco_Mug"
+        },
+        "counter": {
+          "block": "Furniture_Village_Counter"
+        },
+        "table": {
+          "block": "Furniture_Village_Table"
+        },
+        "jar": {
+          "block": "Furniture_Ancient_Pot"
+        },
+        "crate": {
+          "block": "Furniture_Village_Crate"
+        },
+        "chest": {
+          "block": "Furniture_Crude_Chest_Small"
+        }
+      }
+    }
+  }
+}

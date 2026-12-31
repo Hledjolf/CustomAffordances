@@ -21,8 +21,8 @@ public final class Rule {
         RECOVERING
     }
 
-    /** The priority defaults by class: bound, then item in hand, then situational, then generic. */
-    public static final int PRIORITY_BOUND = 400, PRIORITY_HELD = 300, PRIORITY_SITUATIONAL = 200, PRIORITY_GENERIC = 100;
+    /** The priority defaults by class: bound, then item in hand, then situational, then some cells, then generic. */
+    public static final int PRIORITY_BOUND = 400, PRIORITY_HELD = 300, PRIORITY_SITUATIONAL = 200, PRIORITY_CELL = 150, PRIORITY_GENERIC = 100;
 
     public final String id;
     /** The file it came from, for messages. */
@@ -52,6 +52,13 @@ public final class Rule {
     public final Depletion depletion;
     public final double recoverSeconds;
     public final double cooldownSeconds;
+    /**
+     * The cooldown counts for the block, whoever used it ({@code "cooldown_per": "block"}), instead of for each
+     * character. Set by the loader once, before the rule is shared.
+     */
+    public boolean cooldownPerBlock;
+    /** For the trigger {@code contact}: the side that counts (top, side, inside, any), or null for the verb's default. */
+    public String from;
     /** The share of matching blocks that hold general contents at all (seeded by position), 0 to 1. */
     public final double contentsShare;
     public final List<OutcomeRow> outcomes;
@@ -68,13 +75,13 @@ public final class Rule {
      */
     public final boolean alone;
     /**
-     * Easy-mode sparkles point at this rule's blocks (section 27, {@code "sparkle": true}). Otherwise only a
+     * Easy-mode sparkles point at this rule's blocks ({@code "sparkle": true}). Otherwise only a
      * binding whose audience names the player sparkles.
      */
     public final boolean sparkle;
     /**
      * When this rule completes at a block that holds things, a line names up to three of them and how many more
-     * (section 27, {@code "list_holdings": true}: Browse on a shelf).
+     * ({@code "list_holdings": true}: Browse on a shelf).
      */
     public final boolean listHoldings;
 
@@ -137,6 +144,8 @@ public final class Rule {
         this.depletion = r.depletion;
         this.recoverSeconds = r.recoverSeconds;
         this.cooldownSeconds = r.cooldownSeconds;
+        this.cooldownPerBlock = r.cooldownPerBlock;
+        this.from = r.from;
         this.contentsShare = r.contentsShare;
         this.outcomes = r.outcomes;
         this.message = r.message;
@@ -149,8 +158,11 @@ public final class Rule {
 
     /** This rule under another id (an inline rule takes its binding's). */
     public Rule withId(String newId) {
-        return new Rule(newId, source, action, effect, match, trigger, verbId, label, holdSeconds, interruptible, consumesHeld, when, priority,
-            depletion, recoverSeconds, cooldownSeconds, contentsShare, outcomes, message, cue, alone, sparkle, listHoldings).resolved(verb, label, cue);
+        Rule n = new Rule(newId, source, action, effect, match, trigger, verbId, label, holdSeconds, interruptible, consumesHeld, when, priority,
+            depletion, recoverSeconds, cooldownSeconds, contentsShare, outcomes, message, cue, alone, sparkle, listHoldings);
+        n.cooldownPerBlock = cooldownPerBlock;
+        n.from = from;
+        return n.resolved(verb, label, cue);
     }
 
     /** The default priority of a rule with this match and conditions. */
@@ -158,6 +170,7 @@ public final class Rule {
         if (m.bound) return PRIORITY_BOUND;
         if (!m.held.isEmpty()) return PRIORITY_HELD;
         if (!when.isEmpty()) return PRIORITY_SITUATIONAL;
+        if (m.cell != null) return PRIORITY_CELL; // a plinth's rule beats the whole block's, unwritten
         return PRIORITY_GENERIC;
     }
 
@@ -171,6 +184,8 @@ public final class Rule {
         /** Block, object or creature; null means any thing (a block or an object), so one pack can serve both kinds of game. */
         public final Target.Kind kind;
         public final List<String> families;
+        /** Families whose types this rule leaves alone, even where its families or ids would take them. */
+        public final List<String> notFamilies;
         /** Type id patterns ({@code *} wildcards): block types, object prototypes. */
         public final List<String> ids;
         /** Held item patterns; empty means anything or nothing in hand (unless {@link #heldEmpty}). */
@@ -181,9 +196,38 @@ public final class Rule {
         public final boolean bound;
         /** For PLACE rules: patterns for the type being placed (a block, or an object set down); empty means any. */
         public final List<String> placing;
+        /**
+         * The state the thing must be in ("Open"), or null for any state. {@code "default"} is its plain state. A
+         * rule that names one leaves the thing's other states alone.
+         */
+        public final String state;
+        /**
+         * Which cells of a tall block it answers on: {@link #CELL_BASE} (the lowest layer), {@link #CELL_UPPER} (any
+         * cell above it), or null for any cell.
+         */
+        public final String cell;
+        public static final String CELL_BASE = "base", CELL_UPPER = "upper", CELL_ANY = "any";
 
         public Match(Target.Kind kind, List<String> families, List<String> ids, List<String> held, boolean heldEmpty, boolean bound,
             List<String> placing) {
+            this(kind, families, ids, held, heldEmpty, bound, placing, null);
+        }
+
+        public Match(Target.Kind kind, List<String> families, List<String> ids, List<String> held, boolean heldEmpty, boolean bound,
+            List<String> placing, String state) {
+            this(kind, families, ids, held, heldEmpty, bound, placing, state, null);
+        }
+
+        public Match(Target.Kind kind, List<String> families, List<String> ids, List<String> held, boolean heldEmpty, boolean bound,
+            List<String> placing, String state, String cell) {
+            this(kind, families, ids, held, heldEmpty, bound, placing, state, cell, List.of());
+        }
+
+        public Match(Target.Kind kind, List<String> families, List<String> ids, List<String> held, boolean heldEmpty, boolean bound,
+            List<String> placing, String state, String cell, List<String> notFamilies) {
+            this.notFamilies = Collections.unmodifiableList(notFamilies);
+            this.cell = CELL_ANY.equals(cell) ? null : cell;
+            this.state = state;
             this.kind = kind;
             this.heldEmpty = heldEmpty;
             this.families = Collections.unmodifiableList(families);
@@ -201,7 +245,7 @@ public final class Rule {
         public final String outcome;
         public final Map<String, Object> args;
         /**
-         * The row's own conditions (a lead). The core doesn't deplete such a row (section 14, decision 5): its condition
+         * The row's own conditions (a lead). The core doesn't deplete such a row: its condition
          * is the truth, and stops answering once the lead is spent.
          */
         public final List<Object> when;

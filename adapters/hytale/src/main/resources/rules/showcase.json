@@ -1,0 +1,57 @@
+{
+  "format": "customaffordances.rules",
+  "format_version": "1.0",
+  "_comment": "The showcase's rules: what a test world shows off, not what every world should have. Loaded only while the setting demo_rules is on: on in dev builds, off in releases.",
+  "rules": [
+    {
+      "id": "read_plinth",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "ids": [
+          "Furniture_Village_Statue"
+        ],
+        "cell": "base"
+      },
+      "verb": {
+        "id": "read",
+        "hold_seconds": 1
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.plinth.words"
+          }
+        }
+      ]
+    }
+  ],
+  "boxes": {
+    "quiet_cocoon": {
+      "blocks": [
+        "Deco_Scarak_Cocoon"
+      ],
+      "leaves": {
+        "list": "demo_find"
+      },
+      "says": "customaffordances.sample.box.quiet"
+    },
+    "restless_cocoon": {
+      "blocks": [
+        "Deco_Spider_Cocoon"
+      ],
+      "lets_out": {
+        "outcome": "Hledjolf:CustomAffordances/damage",
+        "args": {
+          "amount": 1
+        }
+      },
+      "leaves": {
+        "list": "pot_finds"
+      },
+      "says": "customaffordances.sample.box.restless"
+    }
+  }
+}

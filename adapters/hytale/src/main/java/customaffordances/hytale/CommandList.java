@@ -42,11 +42,12 @@ final class CommandList {
         new Sub("allow-pick", "/affordances allow-pick player-locks on|off", "Lets players pick locks other players put on",
             "Off by default. Saved in the settings.", "1.0.0", List.of("/affordances allow-pick player-locks on")),
         new Sub("sparkles", "/affordances sparkles on|off", "Sparkles that point players to a quest's block",
-            "Saved in the settings, but nothing is drawn in this version: the sparkles come in 1.1.", "1.0.0", List.of()),
+            "Off by default. A player sees them only on blocks a quest or an operator pointed them at, within 12 blocks:"
+            + " pale blue-white motes, and small stars on chests and doors. Drawn from 1.1.0. Saved in the settings.", "1.0.0", List.of()),
         new Sub("placed-finds", "/affordances placed-finds on|off", "Lets blocks players placed give finds too",
             "Off by default, so a placed shelf or crate can't be farmed. For test worlds. Saved in the settings.", "1.0.0",
             List.of("/affordances placed-finds on")),
-        new Sub("bind", "/affordances bind <rule> [[for] <player>|me|near ...]",
+        new Sub("bind", "/affordances bind <rule> [[for] <player>|me|near ...] [@base|@upper]",
             "Gives the block you're looking at a rule of its own, for everyone or the players named",
             "The rule is a bound rule's id, its short name (the part after the last /), or a rule written as JSON. `me` is you; `near` is"
                 + " everyone within 16 blocks of the block. With no names, it's for everyone. The binding is saved with the world, and"
@@ -56,8 +57,8 @@ final class CommandList {
         new Sub("bindings", "/affordances bindings", "Lists the bindings made by hand", null, "1.0.0", List.of()),
         new Sub("demos", "/affordances demos", "Lists the demonstration rules that bind takes by short name",
             "For test worlds: the demonstration rules are off in releases (setting demo_rules).", "1.0.0", List.of()),
-        new Sub("inscribe", "/affordances inscribe [<words>]", "Writes words on the block you're looking at; with no words, takes them off",
-            "Anyone can read them with F, again and again.", "1.0.0", List.of("/affordances inscribe Here the road forks. Mind the bridge.")),
+        new Sub("inscribe", "/affordances inscribe [@base|@upper] [<words>]", "Writes words on the block you're looking at; with no words, takes them off",
+            "Anyone can read them with F, again and again; on a chest or a door, with Ctrl+F, since F opens it. On a tall block, @base puts them on its lowest cells only (a statue's plinth), and @upper on the cells above; the same words work on bind.", "1.0.0", List.of("/affordances inscribe Here the road forks. Mind the bridge.")),
         new Sub("release-all", "/affordances release-all", "Turns every locked or trapped chest and door back into a plain one",
             "Run it before removing the mod. Otherwise locked chests and doors stay locked as unknown blocks until the mod comes back."
                 + " The records are kept, so they lock again at the next start if the mod stays.", "1.0.0", List.of()));
@@ -76,7 +77,14 @@ final class CommandList {
         Map<String, Object> top = entry(NAME, "/" + NAME + " [<subcommand>]", SUMMARY, DESCRIPTION, "1.0.0", live, List.of(), subs);
         Map<String, Object> game = new LinkedHashMap<>();
         game.put("version", version);
-        game.put("commands", List.of(top));
+        // The test-shelves fixture's own command, for Hal's Test Server: never in a release. "place": it touches only the set it
+        // names, as a tester saw on 2026-12-30, so a Proctor may run it.
+        Map<String, Object> reset = entry("testreset", "/testreset <set>", "Test server only: sets one of the test shelves' places out afresh",
+            "Part of the test-shelves fixture, not of the mod. The sets are bookshelves, tavern, cocoons and steps; it touches only that set's blocks. With no set, it names them.",
+            "1.1.0", null, List.of("/testreset tavern"), List.of());
+        reset.put("who", "anyone");
+        reset.put("marks", List.of("place"));
+        game.put("commands", version.contains("+dev") ? List.of(top, reset) : List.of(top));
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("schema", 1L);
         doc.put("mod", "CustomAffordances");

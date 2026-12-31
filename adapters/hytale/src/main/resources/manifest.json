@@ -2,6 +2,7 @@
   "Group": "Hledjolf",
   "Name": "CustomAffordances",
   "Version": "${version}",
+  "Website": "https://www.curseforge.com/hytale/mods/hals-custom-affordances",
   "Description": "New things to do with existing blocks: search a crate, browse a bookshelf, pray at a statue, unlock a chest with its key. Other mods add what can come of it.",
   "Authors": [
     { "Name": "Hledjolf" }

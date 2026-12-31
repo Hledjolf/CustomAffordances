@@ -47,9 +47,39 @@ final class HytalePorts {
 
     /** Every handler calls this first, so storage knows the world's save folder before the core asks. */
     void see(World w) {
-        if (w == null || saves.containsKey(w.getName())) return;
-        saves.put(w.getName(), w.getSavePath().resolve("mods").resolve(FOLDER));
-        presentFromStart.computeIfAbsent(w.getName(), n -> firstSight(w));
+        if (w == null || isSeen(w)) return;
+        Engine.locked(() -> {
+            if (isSeen(w)) return;
+            added(w);
+            saves.put(w.getName(), w.getSavePath().resolve("mods").resolve(FOLDER));
+            presentFromStart.computeIfAbsent(w.getName(), n -> firstSight(w));
+            seen.put(w.getName(), new java.lang.ref.WeakReference<>(w));
+        });
+    }
+
+    /** The world each name stood for when it was last seen. */
+    private final Map<String, java.lang.ref.WeakReference<World>> seen = new ConcurrentHashMap<>();
+
+    private boolean isSeen(World w) {
+        java.lang.ref.WeakReference<World> r = seen.get(w.getName());
+        return r != null && r.get() == w;
+    }
+
+    /**
+     * A world was added while the server runs. If its name was another world's (an instance made afresh, a world unloaded
+     * and loaded again), nothing remembered of that one is this one's: what counts is in this world's own files.
+     */
+    void added(World w) {
+        Engine.locked(() -> {
+            String name = w.getName();
+            if (isSeen(w) || seen.remove(name) == null) return;
+            saves.remove(name);
+            presentFromStart.remove(name);
+            placed.remove(name);
+            placers.remove(name);
+            Engine.run(a -> a.forgetWorld(name));
+            say.accept("the world " + name + " was made or loaded again: reading its own record");
+        });
     }
 
     /** A world created this long before the mod first saw it still counts as one the mod was present in from the start. */
@@ -105,7 +135,7 @@ final class HytalePorts {
     }
 
     /**
-     * Creatures near a block (Listen; section 15): NPCs, not players, within the radius, from the world's
+     * Creatures near a block (Listen): NPCs, not players, within the radius, from the world's
      * entity spatial index. On the world thread (a press is); -1 if the world or its index can't be read.
      */
     final Ports.Creatures creatures = new Ports.Creatures() {
@@ -127,7 +157,7 @@ final class HytalePorts {
             int n = 0;
             for (var r : found) {
                 if (r == null || !r.isValid()) continue;
-                if (store.getComponent(r, com.hypixel.hytale.server.npc.entities.NPCEntity.getComponentType()) != null) {
+                if (store.getComponent(r, com.hypixel.hytale.server.npc.components.NPCComponent.getComponentType()) != null) {
                     n++;
                     continue;
                 }
@@ -192,7 +222,14 @@ final class HytalePorts {
             return at == null ? NOT_PLACED : at;
         }
 
-        /** Section 34: a chest, a door, a bench keep their own Use; a bound verb isn't offered there in 1.0.0. */
+        public String placedBy(Target t) {
+            if (t.kind != Target.Kind.BLOCK) return null;
+            placedSet(t.world); // reads the file, placers with it
+            Map<String, String> who = placers.get(t.world);
+            return who == null ? null : who.get(t.position());
+        }
+
+        /** A chest, a door, a bench keep their own Use; a bound verb there is offered on Ctrl+F. */
         public boolean nativeUse(Target t) {
             return t.kind == Target.Kind.BLOCK && Patch.nativeUse(t.type);
         }
@@ -200,13 +237,22 @@ final class HytalePorts {
         public java.util.Set<String> nativeUseTypes() {
             return Patch.nativeUseTypes();
         }
+
+        /** A door's upper half is known by its lower one, where the game reports presses. Off the world thread, the target as given. */
+        public Target base(Target t) {
+            if (t.kind != Target.Kind.BLOCK) return t;
+            World w = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(t.world);
+            if (w == null || !w.isInThread()) return t;
+            org.joml.Vector3i b = Marks.baseCell(w.getChunkStore(), t.x, t.y, t.z);
+            return b.x == t.x && b.y == t.y && b.z == t.z ? t : Target.block(t.world, b.x, b.y, b.z, t.type, t.facing);
+        }
     };
 
     // ------------------------------------------------------------------ the record of player-placed blocks
 
     /**
      * The world's record, read once: {@code placed.json}, schema 2 {@code {"placed": {"x,y,z": millis}}}; schema 1's
-     * list of positions reads as placed at an unknown time (0: long ago, section 30).
+     * list of positions reads as placed at an unknown time (0: long ago).
      */
     private Map<String, Long> placedSet(String world) {
         return placed.computeIfAbsent(world, w -> {
@@ -223,6 +269,14 @@ final class HytalePorts {
                             s.put(String.valueOf(e.getKey()), e.getValue() instanceof Number ? ((Number) e.getValue()).longValue() : 0L);
                         }
                     }
+                    Object by = o instanceof Map ? ((Map<?, ?>) o).get("by") : null;
+                    if (by instanceof Map) {
+                        Map<String, String> who = new java.util.TreeMap<>();
+                        for (Map.Entry<?, ?> e : ((Map<?, ?>) by).entrySet()) {
+                            if (e.getValue() instanceof String && s.containsKey(String.valueOf(e.getKey()))) who.put(String.valueOf(e.getKey()), (String) e.getValue());
+                        }
+                        placers.put(w, who);
+                    }
                 }
             } catch (Exception e) {
                 log.warn("can't read " + f + " (" + e + "); starting an empty record of placed blocks");
@@ -231,8 +285,18 @@ final class HytalePorts {
         });
     }
 
+    /** Who placed what, by world and position: only where a lock may go. In placed.json beside the times, as {@code by}. */
+    private final Map<String, Map<String, String>> placers = new ConcurrentHashMap<>();
+
     void markPlaced(String world, String position, boolean placedNow) {
+        markPlaced(world, position, placedNow, null);
+    }
+
+    /** As {@link #markPlaced(String, String, boolean)}, with who placed it, or null to keep no placer. */
+    void markPlaced(String world, String position, boolean placedNow, String by) {
         Map<String, Long> s = placedSet(world);
+        Map<String, String> who = placers.computeIfAbsent(world, k -> new java.util.TreeMap<>());
+        Map<String, Object> bys;
         boolean changed;
         Map<String, Object> copy = new java.util.LinkedHashMap<>();
         synchronized (s) {
@@ -242,12 +306,16 @@ final class HytalePorts {
             } else {
                 changed = s.remove(position) != null;
             }
+            if (placedNow && by != null) who.put(position, by);
+            else who.remove(position);
             for (Map.Entry<String, Long> e : s.entrySet()) copy.put(e.getKey(), e.getValue());
+            bys = new java.util.LinkedHashMap<>(who);
         }
         if (!changed) return;
         Map<String, Object> o = new java.util.LinkedHashMap<>();
         o.put("schema", 2L);
         o.put("placed", copy);
+        if (!bys.isEmpty()) o.put("by", bys);
         storageWrite(file(world, "placed.json"), Json.write(o));
     }
 

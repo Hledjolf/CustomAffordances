@@ -35,7 +35,7 @@ final class Harm {
         }
         DamageCause cause = DamageCause.getAssetMap().getAsset("Physical");
         if (cause == null) return Outcome.Result.failed(Affordances.Messages.NO_EFFECT);
-        // A player first; otherwise any entity by its uuid (a creature in a closing door; section 26),
+        // A player first; otherwise any entity by its uuid (a creature in a closing door),
         // in the target's world, else in any world.
         World world = null;
         PlayerRef pr = Universe.get().getPlayer(id);

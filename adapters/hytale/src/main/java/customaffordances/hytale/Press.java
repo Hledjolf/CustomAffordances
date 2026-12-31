@@ -37,7 +37,8 @@ import org.joml.Vector3i;
  *     hold.</li>
  * <li><b>A type with its own Use</b> (a chest, a door, a coffin): a modifier verb runs at once and cancels the
  *     native Use (the door stays shut). A plain-F verb (Unlock with the key) runs at once and lets the native Use go
- *     on, so the chest opens. A deny (a lock) cancels it.</li>
+ *     on, so the chest opens. A deny (a lock) cancels it. A binding there is offered on Ctrl+F, whatever slot its
+ *     rule names (the core's {@code slotFor}), so plain F always stays the block's.</li>
  * <li>A modifier with no verb of its own falls back to plain F, so walking or crouching never gets around a lock
  *     and never hides Browse.</li>
  * </ul>
@@ -128,13 +129,15 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
         String type = Patch.base(bt);
         // A locked or trapped chest or door is in its Secured state, whose Use is ours and holds.
         boolean secured = Patch.isSecuredState(bt);
-        boolean ours = Patch.isOurs(type) || secured;
+        // An opened coffin: a rule answers in that state, which carries our Use; shut, it's the coffin's own.
+        boolean ours = Patch.isOurs(type) || secured || Patch.isOursState(bt);
         if (!secured && Secure.needsSecuring(world, bt, at.x, at.y, at.z)) {
             // Missed as its chunk loaded: secure it now; this press goes the instant way, the next one holds.
             int x = at.x, y = at.y, z = at.z;
             world.execute(() -> Secure.reconcile(world, x, y, z));
         }
-        Target target = Target.block(world.getName(), at.x, at.y, at.z, type);
+        // The press names the state's own type, so the state comes with it. Secured is ours, not the block's.
+        Target target = Target.block(world.getName(), at.x, at.y, at.z, type).withState(secured ? null : Patch.state(bt)).withUpper(aimedUpper(e.getContext(), at, bt, world)).withCell(aimedOr(e.getContext(), world, at, 0), aimedOr(e.getContext(), world, at, 1), aimedOr(e.getContext(), world, at, 2));
         String held = held(e.getContext());
         Trigger slot = slot(store, ref);
 
@@ -160,11 +163,11 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
                 && (d.verbs.isEmpty() || !alt.verbs.get(0).id.equals(d.verbs.get(0).id))) altWould = alt.verbs.get(0).id;
         }
         if (!ours || slot != Trigger.PRIMARY || asked != slot || altWould != null) {
-            Engine.ports().say.accept("press " + type + " " + at.x + "," + at.y + "," + at.z + (secured ? " (secured)" : "") + " "
+            Engine.ports().say.accept("press " + type + (target.state == null ? "" : "[" + target.state + "]") + " " + at.x + "," + at.y + "," + at.z + (secured ? " (secured)" : "") + " "
                 + (asked != slot ? asked + " (nothing of its own, so plain F)" : slot) + " held " + held + ": " + d.kind
                 + (d.verbs.isEmpty() ? "" : " " + d.verbs.get(0).id) + (d.message == null ? "" : " (" + d.message + ")")
                 + (altWould != null ? "; Alt+F would " + altWould : "")
-                + (asked != Trigger.PRIMARY || altWould != null ? "; moving: " + moving(store, ref) : ""));
+                + (asked != Trigger.PRIMARY || altWould != null ? "; moving: " + moving(store, ref) : "") + aim(e.getContext(), at));
         }
 
         // A trap on it springs on whoever uses it, unless they're disarming it.
@@ -194,9 +197,6 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
         }
         // OFFER, or CHOOSE: no chooser page yet, so the first by rule id, logged.
         Decision.Verb verb = d.verbs.get(0);
-        if (!ours && slot == Trigger.PRIMARY && Boolean.TRUE.equals(Engine.call(a -> a.spent(chosen, verb)))) {
-            return; // section 28: spent, F is the game's alone again (the chest just opens, with nothing said)
-        }
         if (d.kind == Decision.Kind.CHOOSE) Engine.ports().say.accept("a choice between " + d.verbs.size() + " verbs on " + type + ": took " + verb.id);
         Session s = Engine.call(a -> a.start(chosen, verb));
         if (s.isRefused()) {
@@ -222,10 +222,9 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
             if (Patch.holdMs(verb.holdSeconds) > 0) Cues.at(store, ref, at.x, at.y, at.z, verb.cue(), "start");
             return; // our Use runs the hold; Resolve completes it
         }
-        if (slot != Trigger.PRIMARY) e.setCancelled(true); // a modifier verb replaces the native Use (or our hold)
-        // Section 28: a binding rides the plain press on a block with its own F, which goes on (the crate opens) unless
-        // the bound rule stands alone: then the find comes, and the block stays shut until the next press.
-        if (!ours && slot == Trigger.PRIMARY && standsAlone(chosen, verb)) e.setCancelled(true);
+        // A modifier verb replaces the native Use (or our hold). A binding on a block with its own Use is always one:
+        // the core offers it on Ctrl+F there, so plain F stays the block's.
+        if (slot != Trigger.PRIMARY) e.setCancelled(true);
         boolean wasLocked = Engine.call(a -> a.lockedWith(target)) != null;
         Completion c = finish(store, ref, player, s, at, e.getContext());
         // On a block with its own Use, plain F lets that Use go on (the key opens the chest), but not past a lock the
@@ -240,7 +239,7 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
         // One line per completion, held or instant, with where and what it gave: quest steps and locks can be traced.
         Engine.ports().say.accept("done " + s.interaction.target.type + " " + at.x + "," + at.y + "," + at.z + " " + s.verb.id
             + " by " + (player == null ? "?" : player.getUsername()) + ": " + c + (c.also == null ? "" : "; also " + c.also));
-        LAST_RESOLVE.put(s.interaction.actor, mark(at));
+        if (s.interaction.trigger != Trigger.CONTACT) LAST_RESOLVE.put(s.interaction.actor, mark(at)); // a step has no press to echo
         if (c.consumeHeld > 0) consume(ctx, s.interaction.held, c.consumeHeld);
         Say.to(player, c.message);
         if (c.kind != Completion.Kind.STALE) Cues.at(acc, ref, at.x, at.y, at.z, c.cue, "done");
@@ -263,11 +262,6 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
         return false;
     }
 
-    /** True if a rule bound for this character in the verb stands alone. */
-    private static boolean standsAlone(Interaction in, Decision.Verb v) {
-        return Boolean.TRUE.equals(Engine.call(a -> a.standsAlone(in, v)));
-    }
-
     /** Takes n of the held item from the hand (Offer; a pick that snaps), if it's still the same item. */
     static void consume(InteractionContext ctx, String expected, int n) {
         try {
@@ -278,4 +272,69 @@ final class Press extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
             Engine.ports().say.accept("WARNING couldn't take the held item: " + ex);
         }
     }
+
+    /**
+     * Where the player aimed, when the game says: the cell itself, if it isn't the block's base (a tall block's upper
+     * cells point at their base, and the press names the base), and the point the aim met the block. Logged only, so
+     * a playtest shows whether the client sends them; nothing chooses by them yet.
+     */
+    static String aim(com.hypixel.hytale.server.core.entity.InteractionContext ctx, org.joml.Vector3i at) {
+        if (ctx == null) return "";
+        try {
+            StringBuilder b = new StringBuilder();
+            var raw = ctx.getTargetBlockRaw();
+            if (raw != null && (raw.x != at.x || raw.y != at.y || raw.z != at.z)) b.append("; aimed at cell ").append(raw.x).append(',').append(raw.y).append(',').append(raw.z);
+            var hit = ctx.getMetaStore().getIfPresentMetaObject(com.hypixel.hytale.server.core.modules.interaction.interaction.config.Interaction.HIT_LOCATION);
+            if (hit != null) b.append(String.format(java.util.Locale.ROOT, "; hit %.2f,%.2f,%.2f", hit.x, hit.y, hit.z));
+            else if (raw != null) b.append("; no hit point");
+            return b.toString();
+        } catch (RuntimeException ex) {
+            return "; aim unknown (" + ex + ")";
+        }
+    }
+
+
+    /**
+     * The cell the press aimed at, when the game keeps it and it's a cell of the same block; else null (the base).
+     */
+    static int[] aimedCell(com.hypixel.hytale.server.core.entity.InteractionContext ctx, World world, org.joml.Vector3i at) {
+        if (ctx == null) return null;
+        try {
+            var raw = ctx.getTargetBlockRaw();
+            if (raw == null || (raw.x == at.x && raw.y == at.y && raw.z == at.z)) return null;
+            org.joml.Vector3i base = Marks.baseCell(world.getChunkStore(), raw.x, raw.y, raw.z);
+            return base.x == at.x && base.y == at.y && base.z == at.z ? new int[] {raw.x, raw.y, raw.z} : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** One coordinate (0 x, 1 y, 2 z) of the cell aimed at, or of the base when there's none. */
+    static int aimedOr(com.hypixel.hytale.server.core.entity.InteractionContext ctx, World world, org.joml.Vector3i at, int i) {
+        int[] c = aimedCell(ctx, world, at);
+        return c != null ? c[i] : i == 0 ? at.x : i == 1 ? at.y : at.z;
+    }
+
+    /**
+     * True when the press aimed at a cell above the block's lowest layer: a statue's figure rather than its plinth. The
+     * game names the base in every press and keeps the cell aimed at beside it. The lowest layer is the base's, unless
+     * the block's hit box reaches below its base (a hanging block). No aimed cell: false, the base.
+     */
+    static boolean aimedUpper(com.hypixel.hytale.server.core.entity.InteractionContext ctx, org.joml.Vector3i at, BlockType bt, World world) {
+        if (ctx == null) return false;
+        try {
+            var raw = ctx.getTargetBlockRaw();
+            if (raw == null) return false;
+            int lowest = at.y;
+            var boxes = bt == null ? null : com.hypixel.hytale.server.core.asset.type.blockhitbox.BlockBoundingBoxes.getAssetMap().getAsset(bt.getHitboxTypeIndex());
+            if (boxes != null) {
+                var box = boxes.get(LossWatch.facing(world, at.x, at.y, at.z)).getBoundingBox();
+                if (box != null) lowest = at.y + Math.min(0, (int) Math.floor(box.min.y + 1e-6));
+            }
+            return raw.y > lowest;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
 }

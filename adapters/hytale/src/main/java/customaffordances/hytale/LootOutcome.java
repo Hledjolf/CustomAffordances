@@ -52,9 +52,18 @@ final class LootOutcome implements Outcome {
     public Result run(Context c) {
         String list = (String) c.args.get("list");
         boolean toBlock = "block".equals(c.args.get("to"));
-        List<LootLists.Stack> rolled = LootLists.roll(list, c.actor, c.target.world, c.target.x, c.target.y, c.target.z);
+        LootLists.Rolled roll = LootLists.rollTold(list, c.actor, c.target.world, c.target.x, c.target.y, c.target.z);
+        List<LootLists.Stack> rolled = roll.stacks();
         List<ItemStack> stacks = stacks(rolled);
-        if (stacks.isEmpty()) return Result.nothing();
+        // The list rolled nothing: the try counts. Held back by the server, or a CommandDeck that can't say: it stays open.
+        if (stacks.isEmpty() && roll.rolledNothing() && rolled.isEmpty()) return Result.empty();
+        if (stacks.isEmpty()) {
+            if (!roll.withheld().isEmpty()) {
+                Engine.ports().say.accept("a roll of " + list + " at " + c.target.x + " " + c.target.y + " " + c.target.z + " gave nothing: CommandDeck held back "
+                    + roll.withheld().size() + " stack(s), so the search stays open (CommandDeck's log names the setting)");
+            }
+            return Result.nothing();
+        }
         World w = Universe.get().getWorld(c.target.world);
         if (w == null) return Result.failed(Affordances.Messages.NO_EFFECT);
         PlayerRef pr = toBlock || c.actor == null ? null : player(c.actor);
@@ -65,7 +74,21 @@ final class LootOutcome implements Outcome {
         };
         // Never straight away: a press is handled mid-tick, when the store refuses new entities.
         w.execute(give);
-        return Result.ok(Say.withItems(FOUND, rolled));
+        return Result.ok(Say.withItems(FOUND, rolled)).giving(given(rolled, id -> Item.getAssetMap().getAsset(id) != null));
+    }
+
+    /** What the event names as found: every stack given, by the game's own ids. */
+    static List<java.util.Map<String, Object>> given(List<LootLists.Stack> rolled, java.util.function.Predicate<String> known) {
+        List<java.util.Map<String, Object>> out = new ArrayList<>();
+        for (LootLists.Stack s : rolled) {
+            String id = gameId(s.item());
+            if (id == null || !known.test(id)) continue; // left out of what was given
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", id);
+            m.put("count", s.count());
+            out.add(m);
+        }
+        return out;
     }
 
     private static PlayerRef player(String actor) {

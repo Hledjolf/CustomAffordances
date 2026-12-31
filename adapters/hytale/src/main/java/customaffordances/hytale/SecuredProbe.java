@@ -169,7 +169,7 @@ final class SecuredProbe {
     /** Loads the chunk column holding (x, z) as a ticking chunk and keeps it loaded (AnimatedDeco's probe, keepLoaded). */
     static void loadTicking(World w, int x, int z) throws Exception {
         CompletableFuture<Void> done = new CompletableFuture<>();
-        w.getChunkStore().getChunkReferenceAsync(com.hypixel.hytale.math.util.ChunkUtil.indexChunk(x >> 5, z >> 5), Integer.MIN_VALUE | 16 | 4)
+        w.getChunkStore().getChunkReferenceAsync(com.hypixel.hytale.math.util.ChunkUtil.indexChunk(x >> 5, z >> 5), Integer.MIN_VALUE | 4) // NO_SET_TICKING_SYNC | SET_TICKING: from Hytale 0.8.1, flag 16 (POLL_STILL_NEEDED) drops a load no player needs
             .thenAccept(ref -> w.execute(() -> {
                 if (ref != null && ref.isValid()) {
                     var wc = w.getChunkStore().getStore().getComponent(ref, com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk.getComponentType());
@@ -177,7 +177,7 @@ final class SecuredProbe {
                 }
                 done.complete(null);
             }));
-        done.get(30, TimeUnit.SECONDS);
+        done.get(120, TimeUnit.SECONDS); // the game may still be working through the reloads before this
     }
 
     private static Integer use(BlockType bt) {

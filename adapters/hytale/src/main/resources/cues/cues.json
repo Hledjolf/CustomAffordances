@@ -5,14 +5,17 @@
     "soft": { "start": { "sound": "SFX_Drag_Items_Cloth" }, "done": { "sound": "SFX_Drop_Items_Cloth" } },
     "rummage": { "start": { "sound": "SFX_Drag_Items_Chest", "particle": "Block_Break_Dust" }, "done": { "sound": "SFX_Drag_Item_Default" } },
     "rustle": { "start": { "sound": "SFX_Drag_Items_Paper" }, "done": { "sound": "SFX_Drop_Items_Paper" } },
-    "chime": { "start": { "sound": "SFX_MemoryMote" }, "done": { "sound": "SFX_Crystal_Hit", "particle": "Potion_Signature_Burst" } },
+    "chime": { "start": { "sound": "CustomAffordances_Chime_Start" }, "done": { "sound": "CustomAffordances_Chime", "particle": "CustomAffordances_Waft_Warm" } },
     "crackle": { "start": { "sound": "SFX_Torch_Ignite" }, "done": { "sound": "SFX_Flame_Ignite" } },
     "tinker": { "start": { "sound": "SFX_Coins_Walk", "animation": { "set": "Item", "id": "Interact" } }, "done": { "sound": "SFX_Lever_Metal_Off" } },
     "click": { "start": { "sound": "SFX_Drag_Items_Metal" }, "done": { "sound": "SFX_Lever_Metal_Off" } },
     "clank": { "start": { "sound": "SFX_Lever_Metal_On" }, "done": { "sound": "SFX_Debris_Metal_Impact" } },
     "grind": { "start": { "sound": "SFX_Drag_Blocks_Stone" }, "done": { "sound": "SFX_Stone_Build" } },
+    "wipe": { "start": { "sound": "SFX_Drag_Items_Cloth", "animation": { "set": "Item", "id": "Interact" } }, "done": { "sound": "SFX_Drop_Items_Cloth", "particle": "CustomAffordances_Glint" } },
     "none": {},
     "glow": { "mark": { "particle": "CustomAffordances_Waft_Warm", "every_seconds": 5 } },
-    "sparkle": { "mark": { "particle": "CustomAffordances_Waft", "every_seconds": 5 } }
+    "sparkle": { "mark": { "particle": "CustomAffordances_Waft", "every_seconds": 5 } },
+    "glint": { "mark": { "particle": "CustomAffordances_Glint", "every_seconds": 1 } },
+    "sparkle_held": { "mark": { "particle": "CustomAffordances_Stars", "every_seconds": 5 } }
   }
 }

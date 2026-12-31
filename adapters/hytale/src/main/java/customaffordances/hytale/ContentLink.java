@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Packs through CommandDeck's content loader (section 31; contract {@code commanddeck.loader} 1.0, CommandDeck
+ * Packs through CommandDeck's content loader (contract {@code commanddeck.loader} 1.0, CommandDeck
  * 1.4.2). This mod registers the format {@code customaffordances.rules}; CommandDeck finds the files under
  * {@code sidecars/customaffordances.rules/} in every mod, this one's included, and in its {@code default} mod, applies the
  * server's overrides, and hands over what passed. Each mod's entries are put back together, file by file, and read by the
@@ -18,8 +18,8 @@ import java.util.function.Consumer;
  * <p>The format's places, each with its kind:
  * <ul>
  * <li>{@code rules}: a list, each named by its {@code id} (kind {@code rule});</li>
- * <li>{@code families}, {@code item_families}, {@code lists}: objects, name to entry (kinds {@code family},
- * {@code item_family}, {@code list});</li>
+ * <li>{@code families}, {@code item_families}, {@code lists}, {@code boxes}: objects, name to entry (kinds {@code family},
+ * {@code item_family}, {@code list}, {@code box});</li>
  * <li>{@code verbs}, {@code cues}: lists, each named by its {@code verb} or {@code cue}, so their loader ids are
  * {@code verb:<word>} and {@code cue:<word>}. A mod's ids are one space across its places, and a rule is usually
  * named for its verb.</li>
@@ -103,6 +103,7 @@ final class ContentLink {
                 case "family" -> map(doc, "families").put(e.local, c);
                 case "item_family" -> map(doc, "item_families").put(e.local, c);
                 case "list" -> map(doc, "lists").put(e.local, c);
+                case "box" -> map(doc, "boxes").put(e.local, c);
                 default -> log.accept("WARNING " + e.id + " is of a kind this build doesn't read: " + e.kind);
             }
         }
@@ -159,12 +160,13 @@ final class ContentLink {
                 .entries(hledjolf.loader.api.Entries.map("/families"), "family")
                 .entries(hledjolf.loader.api.Entries.map("/item_families"), "item_family")
                 .entries(hledjolf.loader.api.Entries.map("/lists"), "list")
+                .entries(hledjolf.loader.api.Entries.map("/boxes"), "box")
                 // Two id fields, the same twice: the loader names each "verb:<word>" (and "cue:<word>").
                 .entries(hledjolf.loader.api.Entries.list("/verbs", "verb", "verb"), "verb")
                 .entries(hledjolf.loader.api.Entries.list("/cues", "cue", "cue"), "cue")
                 .reference("/families/*/adds_to", "family")
                 .reference("/item_families/*/adds_to", "item_family")
-                // Section 32: an entry that's broken by itself is refused here, so /deck content's report names it.
+                // An entry that's broken by itself is refused here, so /deck content's report names it.
                 .validate(c -> {
                     List<hledjolf.loader.api.Problem> out = new ArrayList<>();
                     for (customaffordances.core.load.Issue i : RuleLoader.checkEntry(c.mod(), c.kind(), c.id(), c.json()))

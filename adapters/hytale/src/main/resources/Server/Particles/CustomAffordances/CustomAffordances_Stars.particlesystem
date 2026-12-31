@@ -1,0 +1,10 @@
+{
+  "Spawners": [
+    {
+      "SpawnerId": "CustomAffordances_Stars_Held"
+    }
+  ],
+  "BoundingRadius": 2,
+  "CullDistance": 48,
+  "LifeSpan": 6.0
+}

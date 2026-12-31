@@ -376,6 +376,9 @@
         "families": [
           "bookshelf"
         ],
+        "not_families": [
+          "slotted_shelf"
+        ],
         "held": [
           "#book"
         ]
@@ -407,6 +410,9 @@
         "families": [
           "bookshelf"
         ],
+        "not_families": [
+          "slotted_shelf"
+        ],
         "held": [
           "#book"
         ]
@@ -437,6 +443,9 @@
       "match": {
         "families": [
           "bookshelf"
+        ],
+        "not_families": [
+          "slotted_shelf"
         ]
       },
       "verb": {
@@ -535,6 +544,36 @@
           }
         }
       ]
+    },
+    {
+      "id": "search_grave",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "ids": [
+          "Hledjolf_AnimatedDeco_Coffin_Dark",
+          "Hledjolf_AnimatedDeco_Coffin_Dark_Upright"
+        ],
+        "state": "Open"
+      },
+      "verb": {
+        "id": "search",
+        "hold_seconds": 1.5
+      },
+      "limits": {
+        "depletion": "per_world"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "grave_goods"
+          },
+          "bonus": "customaffordances:find"
+        }
+      ],
+      "message": "customaffordances.sample.grave.nothing"
     },
     {
       "id": "pay_respects_coffin",
@@ -924,6 +963,20 @@
           ]
         },
         {
+          "weight": 1000000,
+          "outcome": "Hledjolf:Hearsay/overhear",
+          "args": {
+            "text": "customaffordances.sample.listen.movement"
+          },
+          "when": [
+            {
+              "type": "customaffordances.creatures_near",
+              "radius": 10,
+              "min": 1
+            }
+          ]
+        },
+        {
           "weight": 1,
           "outcome": "message",
           "args": {
@@ -1115,6 +1168,169 @@
               "inverse": true
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "wipe_table",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "table"
+        ],
+        "held": [
+          "#rag"
+        ]
+      },
+      "verb": {
+        "id": "wipe",
+        "hold_seconds": 1.5
+      },
+      "limits": {
+        "cooldown_seconds": 60,
+        "cooldown_per": "block"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.wipe.gleams"
+          },
+          "mark": {
+            "cue": "glint",
+            "seconds": 2.5,
+            "for": "all"
+          }
+        }
+      ]
+    },
+    {
+      "id": "serve_table",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "families": [
+          "table"
+        ],
+        "held": [
+          "#table_setting"
+        ]
+      },
+      "verb": {
+        "id": "serve",
+        "hold_seconds": 1.5
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/set_above",
+          "args": {
+            "block": "held"
+          }
+        }
+      ],
+      "message": "customaffordances.sample.serve.taken"
+    },
+    {
+      "id": "clear_table",
+      "action": "use",
+      "effect": "offer",
+      "trigger": "third",
+      "match": {
+        "families": [
+          "table"
+        ],
+        "held": [
+          "empty"
+        ]
+      },
+      "verb": {
+        "id": "clear",
+        "hold_seconds": 0
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/clear_above",
+          "args": {
+            "to": "actor"
+          }
+        }
+      ],
+      "message": "customaffordances.sample.clear.nothing"
+    },
+    {
+      "id": "open_jar",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "target": "bound"
+      },
+      "verb": {
+        "id": "open",
+        "hold_seconds": 1
+      },
+      "alone": true,
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.sample.jar.opened"
+          }
+        }
+      ]
+    },
+    {
+      "id": "loose_board",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "target": "bound"
+      },
+      "trigger": "contact",
+      "from": "top",
+      "verb": {
+        "id": "step_on"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "customaffordances.message.loose_board"
+          }
+        }
+      ]
+    },
+    {
+      "id": "search_jar",
+      "action": "use",
+      "effect": "offer",
+      "match": {
+        "target": "bound"
+      },
+      "verb": {
+        "id": "search",
+        "hold_seconds": 1
+      },
+      "alone": true,
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "pot_finds"
+          },
+          "bonus": "customaffordances:find"
         }
       ]
     },

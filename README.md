@@ -1,8 +1,10 @@
 # CustomAffordances
 
-New things to do with the blocks a Hytale world already has. Walk up to a bookshelf and hold F to browse it. Search a desk, rummage through a trash pile, read a weathered sign, pray at a shrine, leave a flower on a grave, listen at a door, lock a chest with its key, and pick the lock on someone else's. Most of the time you get a line of text, and now and then a find.
+New things to do with the blocks a Hytale world already has. Walk up to a bookshelf and hold F to browse it. Search a desk, rummage through a trash pile, read a weathered sign, pray at a shrine, leave a flower on a grave, listen at a door, wipe a table and lay it for supper, lock a chest with its key, and pick the lock on someone else's. Most of the time you get a line of text, and now and then a find.
 
-It works on its own: its sample rules cover dozens of the game's blocks. Other mods add what can come of it: lore, items, blessings, quest steps.
+It works on its own: its sample rules cover dozens of the game's blocks. Other mods add what can come of it: lore, items, quest steps.
+
+Download it from [CurseForge](https://www.curseforge.com/hytale/mods/hals-custom-affordances).
 
 ## Install
 
@@ -20,7 +22,7 @@ It works on its own: its sample rules cover dozens of the game's blocks. Other m
 
 ## Building
 
-`gradlew build`. The Hytale server jar is found in the game's install folder (or pass `-PhytaleServerJar=<path>`), and CommandDeck's 1.4.2 jar with `-PcommandDeckJar=<path>`; both are compile-only.
+`gradlew build`. The Hytale server jar is found in the game's install folder (or pass `-PhytaleServerJar=<path>`), and CommandDeck's 1.4.6 jar with `-PcommandDeckJar=<path>`; both are compile-only.
 
 ## License
 

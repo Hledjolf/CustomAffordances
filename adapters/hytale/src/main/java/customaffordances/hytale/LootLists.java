@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * This mod's drop lists, registered with CommandDeck's loot rules (section 23; contract
+ * This mod's drop lists, registered with CommandDeck's loot rules (contract
  * {@code commanddeck.loot} 1.0, CommandDeck 1.4.1), and the rolls the {@code loot} outcome makes through them.
  *
  * <p>Everything that touches {@code hledjolf.loot} is in {@link Api}, which loads only when used: an older CommandDeck,
@@ -113,13 +113,38 @@ final class LootLists {
     record Stack(String item, long count) {
     }
 
+    /**
+     * A roll: what it delivers, and what CommandDeck's power check held back ({@code told} false when this CommandDeck
+     * can't say, before its loot API 1.2: then an empty roll may have been held back, and nobody can tell).
+     */
+    record Rolled(List<Stack> stacks, List<Stack> withheld, boolean told) {
+        /** Nothing came, and nothing was held back that we know of: the list rolled nothing. */
+        boolean rolledNothing() {
+            return stacks.isEmpty() && told && withheld.isEmpty();
+        }
+    }
+
     /** Rolls a list for an actor (or null) at a block, with every loot rule on that list applied. Empty if it can't. */
     static List<Stack> roll(String list, String actor, String world, int x, int y, int z) {
+        return rollTold(list, actor, world, x, y, z).stacks();
+    }
+
+    /** Whether this CommandDeck's rolls say what they held back (loot API 1.2, CommandDeck 1.4.6). */
+    static boolean tells() {
         try {
-            return Api.roll(list, actor, world, x, y, z);
+            return Api.tells();
+        } catch (LinkageError | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** As {@link #roll}, and says what was held back where CommandDeck can tell. */
+    static Rolled rollTold(String list, String actor, String world, int x, int y, int z) {
+        try {
+            return Api.tells() ? Api12.roll(list, actor, world, x, y, z) : new Rolled(Api.roll(list, actor, world, x, y, z), List.of(), false);
         } catch (LinkageError | RuntimeException e) {
             Engine.ports().say.accept("WARNING rolling " + list + " failed: " + e);
-            return new ArrayList<>();
+            return new Rolled(new ArrayList<>(), List.of(), false);
         }
     }
 
@@ -127,6 +152,12 @@ final class LootLists {
     private static final class Api {
         static boolean present() {
             return hledjolf.loot.api.Loot.lookup() != null;
+        }
+
+        /** Loot API 1.2 or later (CommandDeck 1.4.6): a roll can say what the power check held back. */
+        static boolean tells() {
+            hledjolf.loot.api.Loot loot = hledjolf.loot.api.Loot.lookup();
+            return loot != null && "1.2".compareTo(loot.apiVersion()) <= 0;
         }
 
         static List<String> registerAll(Map<String, RuleLoader.ListDef> lists, Set<String> took) {
@@ -151,6 +182,19 @@ final class LootLists {
                 out.add(new Stack(c.item(), c.count()));
             }
             return out;
+        }
+    }
+
+    /** The loot API 1.2 calls, kept apart so an older CommandDeck never loads their types; reached only after {@link Api#tells}. */
+    private static final class Api12 {
+        static Rolled roll(String list, String actor, String world, int x, int y, int z) {
+            hledjolf.loot.api.Loot loot = hledjolf.loot.api.Loot.lookup();
+            hledjolf.loot.api.Roll r = loot.rollWithheld(rollOwner(list), list, actor, world, new hledjolf.conditions.api.BlockPos(x, y, z));
+            List<Stack> stacks = new ArrayList<>();
+            for (hledjolf.loot.api.ItemCount c : r.stacks()) stacks.add(new Stack(c.item(), c.count()));
+            List<Stack> held = new ArrayList<>();
+            for (hledjolf.loot.api.Withheld w : r.withheld()) held.add(new Stack(w.item(), w.count()));
+            return new Rolled(stacks, held, true);
         }
     }
 }

@@ -47,6 +47,50 @@ final class Plain {
         return out;
     }
 
+    /**
+     * A rule as the game hands it to a command: its tokenizer reads {@code [ ... ]} as a list of its own and drops the
+     * {@code :} between a key and a list, so {@code "slots":[...]} arrives as {@code "slots" [...]}. This puts the colon
+     * back wherever an object's key is followed straight by {@code [}, which valid JSON never has; anything else is left
+     * as it came.
+     */
+    static String restoreColons(String text) {
+        StringBuilder out = new StringBuilder(text.length() + 8);
+        java.util.ArrayDeque<Character> open = new java.util.ArrayDeque<>();
+        boolean inString = false, escaped = false, keyStart = false, afterKey = false;
+        char last = 0; // the last character outside a string, spaces aside
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                out.append(c);
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') {
+                    inString = false;
+                    afterKey = keyStart;
+                    last = '"';
+                }
+                continue;
+            }
+            if (Character.isWhitespace(c)) {
+                out.append(c);
+                continue;
+            }
+            if (c == '[' && afterKey) out.append(':');
+            afterKey = false;
+            if (c == '"') {
+                inString = true;
+                keyStart = !open.isEmpty() && open.peek() == '{' && (last == '{' || last == ',');
+            } else if (c == '{' || c == '[') {
+                open.push(c);
+            } else if ((c == '}' || c == ']') && !open.isEmpty()) {
+                open.pop();
+            }
+            out.append(c);
+            last = c;
+        }
+        return out.toString();
+    }
+
     /** "bind <rule> [[for] a b]": the rule (an id, a short name, or JSON from the first { to its last }), and the names after it ("for" may be left out; "me" is the sender). */
     static String[] splitBind(String input) {
         String rest = input.trim();

@@ -22,7 +22,7 @@ public final class Inscriptions {
         rule.put("verb", verb);
         rule.put("message", textOrKey);
         rule.put("alone", true);
-        rule.put(customaffordances.core.engine.Affordances.QUIET, true); // not a binding in section 29's sense: no bound/unbound
+        rule.put(customaffordances.core.engine.Affordances.QUIET, true); // not a binding other mods hear about: no bound/unbound
         return rule;
     }
 }

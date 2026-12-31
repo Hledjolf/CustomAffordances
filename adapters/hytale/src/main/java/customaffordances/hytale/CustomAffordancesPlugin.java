@@ -39,11 +39,34 @@ public final class CustomAffordancesPlugin extends JavaPlugin {
         return Engine.call(f);
     }
 
+    /** For the API's forgetSearches: drops a block from the record of player-placed blocks. */
+    public static void forgetPlaced(customaffordances.core.model.Target t) {
+        HytalePorts p = Engine.ports();
+        if (p != null) p.markPlaced(t.world, t.position(), false);
+    }
+
+    /** For the API's clearHandBindings: ends every hand binding on the block; how many went. */
+    public static int clearHandBindings(String world, int x, int y, int z) {
+        return HandBindings.unbind(world, x, y, z).size();
+    }
+
+    /** For the API's answerAtStart: these types get our Use from the first overlay. False once it's written. */
+    public static boolean answerAtStart(java.util.Collection<String> types) {
+        if (Startup.isReady()) return false;
+        Patch.AT_START.addAll(types);
+        return true;
+    }
+
+    /** For the API's started(): start-up has finished. */
+    public static boolean started() {
+        return Startup.isReady();
+    }
+
     /** For the API's capabilities(): empty before start-up. */
     public static java.util.Set<String> capabilities() {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         if (Engine.ports() == null) return out;
-        out.addAll(List.of("outcomes", "listen", "run", "bind", "audience", "inline_rules", "locks", "traps", "item_families", "holdings", "inscriptions", "binding_events", "verbs", "not_placed_after", "losses_seen", "tries", "within_area"));
+        out.addAll(List.of("contact", "change_block", "stored", "given_items", "owner_locks", "outcomes", "listen", "run", "bind", "audience", "inline_rules", "locks", "traps", "item_families", "holdings", "inscriptions", "binding_events", "verbs", "not_placed_after", "losses_seen", "tries", "within_area", "forget_searches", "bind_native_use", "match_state", "match_cell", "each", "spent", "slots", "swap", "boxes", "actor_creature", "secured_query", "use_show", "cooldown_per_block", "slot_stacks", "store_trade", "trap_on_take", "set_above", "clear_hand_bindings", "started", "answer_at_start", "note_codes"));
         if (Patch.securedCount() > 0) out.add("secured");
         if (LootLists.attached()) out.add("loot");
         if (BonusLink.attached()) out.add("bonuses");
@@ -70,6 +93,8 @@ public final class CustomAffordancesPlugin extends JavaPlugin {
         Engine.run(a -> a.setCreatures(Engine.ports().creatures));
         Engine.run(a -> a.outcomes().register(Affordances.OUTCOME_DAMAGE, Harm::damage));
         Holdings.register(); // store and retrieve
+        Above.register(); // set_above and clear_above
+        Change.register(); // change_block
         // Packs through CommandDeck's content loader: it hands them over once the game's assets are in,
         // before any world loads. Until then (and without it), this jar's own files are read here.
         log(ContentLink.register(this::log, this::contentChanged));
@@ -87,6 +112,10 @@ public final class CustomAffordancesPlugin extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(new Vetoes.Place());
         getEventRegistry().register(AssetPackRegisterEvent.class, e -> Patch.onPack("register", e.getAssetPack().getName()));
         getEventRegistry().register(AssetPackUnregisterEvent.class, e -> Patch.onPack("unregister", e.getAssetPack().getName()));
+        // A world made again under an old name starts from its own record.
+        getEventRegistry().registerGlobal(com.hypixel.hytale.server.core.universe.world.events.AddWorldEvent.class, e -> {
+            if (Engine.ports() != null) Engine.ports().added(e.getWorld());
+        });
         // Held pack changes go through once the last player has left.
         getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, e -> Patch.onLeave());
         // Until the overlay is registered, a connecting player is told the server is still starting.
@@ -115,6 +144,7 @@ public final class CustomAffordancesPlugin extends JavaPlugin {
             updateWatched(); // block types are loaded by now
             Secure.start(this::log);
             LossWatch.start(); // losses no event reports
+            Touch.start(); // blocks stepped on or walked into
             // Other packs (AnimatedDeco's overrides) register at boot too; ours goes on top once they're quiet.
             log("waited " + Patch.awaitQuietPacks(bootStart) + " ms for other packs to finish registering");
             for (String s : Patch.apply(dataDir.resolve("overlay"), Plain.hints(), this::log)) log(s);
@@ -193,7 +223,17 @@ public final class CustomAffordancesPlugin extends JavaPlugin {
         for (String id : com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType.getAssetMap().getAssetMap().keySet()) {
             if (!id.startsWith("*")) all.add(id);
         }
-        List<String> t = Engine.call(a -> a.typesToAnswer(all));
+        List<String> t = new ArrayList<>(Patch.answering(all, Engine.call(a -> a.typesToAnswer(all))));
+        // A rule on one state of a type (an opened coffin) watches the type: it's placed shut.
+        t.addAll(Engine.call(a -> a.statesToAnswer(customaffordances.core.model.Target.Kind.BLOCK, all)).keySet());
         Vetoes.watched = Set.copyOf(t);
+        for (String s : Touch.neverFires(all)) log(s);
+        // Only these keep who placed them, so the record stays small.
+        Vetoes.lockable = Engine.call(a -> {
+            Set<String> l = new java.util.HashSet<>();
+            for (String id : all) if (a.inFamily("lockable", id)) l.add(id);
+            return Set.copyOf(l);
+        });
+        for (String s : Engine.call(a -> a.sharedRolls(all))) log("two packs' rules meet: " + s);
     }
 }

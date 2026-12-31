@@ -43,6 +43,18 @@
     "take": {
       "cue": "rustle"
     },
+    "wipe": {
+      "cue": "wipe"
+    },
+    "polish": {
+      "is": "wipe"
+    },
+    "serve": {
+      "cue": "soft"
+    },
+    "clear": {
+      "cue": "soft"
+    },
     "shelve": {
       "is": "store"
     },

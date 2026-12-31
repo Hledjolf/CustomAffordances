@@ -57,10 +57,17 @@ public final class Affordances {
         public static final String NOT_TRAPPABLE_HERE = "customaffordances.message.not_trappable_here";
         /** A block a player placed gives no general finds or lore. */
         public static final String PLACED_EMPTY = "customaffordances.message.placed_empty";
+        /** Examining again what this character has already examined: a look, not a search come up dry. */
+        public static final String LOOKED = "customaffordances.message.looked";
 
         private Messages() {
         }
     }
+
+    /** The verbs, and the adapters' outcomes, that move what a block holds: a lock stops them. */
+    private static final java.util.Set<String> HOLDING_VERBS = java.util.Set.of("store", "take", "swap");
+    private static final java.util.Set<String> HOLDING_OUTCOMES = java.util.Set.of("Hledjolf:CustomAffordances/store",
+        "Hledjolf:CustomAffordances/retrieve", "Hledjolf:CustomAffordances/swap");
 
     /** The built-in lock outcomes. {@code lock} takes {@code {"key": "<item id>"}}; {@code unlock} takes nothing. */
     public static final String OUTCOME_LOCK = "Hledjolf:CustomAffordances/lock";
@@ -78,6 +85,13 @@ public final class Affordances {
     public static final String OUTCOME_DISARM = "Hledjolf:CustomAffordances/disarm";
     /** Springs the target's trap on the actor (Disarm's failure). */
     public static final String OUTCOME_SPRING = "Hledjolf:CustomAffordances/spring";
+    /**
+     * Several outcomes in one row, in order, in the same moment: {@code {"steps": [{"outcome", "args"}, ...]}}. Every
+     * step's line is said, in order; a step that answers nothing adds none. It gave if any step gave; if none did, the
+     * row is nothing, and the rule's own nothing line is said once. A step nobody registered is skipped; one that fails
+     * or throws is logged, and the rest still run.
+     */
+    public static final String OUTCOME_EACH = "Hledjolf:CustomAffordances/each";
 
     /** A lock's deny sits on the same scale as rules: an offer above it opens anyway. */
     public static final int LOCK_PRIORITY = 800;
@@ -102,11 +116,11 @@ public final class Affordances {
     /** Held-item families, named {@code "#name"} in {@code match.held}. */
     private Map<String, List<String>> itemFamilies = new LinkedHashMap<>();
     private long nextSession = 1;
-    /** Operator switches: locks and traps on things players made (default: world-generated only, section 9). */
+    /** Operator switches: locks and traps on things players made (default: world-generated only). */
     private boolean locksOnPlayerMade, trapsOnPlayerMade;
-    /** Operator switch: player-applied locks can be picked (section 15; off by default). */
+    /** Operator switch: player-applied locks can be picked (off by default). */
     private boolean pickPlayerLocks;
-    /** Section 28: off by default, so a block a player placed gives no general finds or lore; on for test worlds. */
+    /** Off by default, so a block a player placed gives no general finds or lore; on for test worlds. */
     private boolean placedHoldFinds;
     private Map<String, RuleLoader.VerbEntry> verbs = new LinkedHashMap<>();
     private Ports.Creatures creatures = Ports.Creatures.NONE;
@@ -126,6 +140,71 @@ public final class Affordances {
         outcomes.register(OUTCOME_ARM, this::runArm);
         outcomes.register(OUTCOME_DISARM, c -> disarm(c.target) ? Outcome.Result.ok(Messages.TRAP_DISARMED) : Outcome.Result.failed(Messages.NO_EFFECT));
         outcomes.register(OUTCOME_SPRING, this::runSpring);
+        outcomes.register(OUTCOME_EACH, new Outcome() {
+            @Override
+            public Outcome.Result run(Outcome.Context c) {
+                return runEach(c);
+            }
+
+            @Override
+            public boolean accepts(Map<String, Object> args) {
+                return args != null && args.get("steps") instanceof List;
+            }
+        });
+    }
+
+    /** {@link #OUTCOME_EACH}: its steps, in order. */
+    private Outcome.Result runEach(Outcome.Context c) {
+        List<String> lines = new ArrayList<>();
+        Map<String, Object> item = null;
+        List<Map<String, Object>> items = new ArrayList<>();
+        boolean did = false, gave = false, stored = false, open = false;
+        int k = 0;
+        for (Object o : (List<?>) c.args.get("steps")) {
+            int step = k++;
+            if (!(o instanceof Map)) continue;
+            Map<?, ?> sm = (Map<?, ?>) o;
+            String oid = sm.get("outcome") instanceof String ? (String) sm.get("outcome") : null;
+            @SuppressWarnings("unchecked")
+            Map<String, Object> args = sm.get("args") instanceof Map ? new LinkedHashMap<>((Map<String, Object>) sm.get("args")) : new LinkedHashMap<>();
+            if (oid == null || OutcomeRegistry.NONE.equals(oid)) continue;
+            if (OutcomeRegistry.MESSAGE.equals(oid)) {
+                if (args.get("text") instanceof String) {
+                    lines.add((String) args.get("text"));
+                    did = gave = true;
+                }
+                continue;
+            }
+            if (!outcomes.has(oid)) continue; // its provider is absent: skipped, as a row would drop out
+            if (!outcomes.has(oid, args)) {
+                log.warn("each in " + c.ruleId + ": step " + step + " (" + oid + ") refused its args; the rest still run");
+                continue;
+            }
+            Outcome.Result r;
+            try {
+                r = outcomes.get(oid).run(new Outcome.Context(c.actor, c.target, c.ruleId, c.verb, c.verbWritten, c.label, args, c.held, c.creature));
+            } catch (RuntimeException ex) {
+                log.warn("each in " + c.ruleId + ": step " + step + " (" + oid + ") threw: " + ex + "; the rest still run");
+                continue;
+            }
+            if (r == null || !r.ok) {
+                log.warn("each in " + c.ruleId + ": step " + step + " (" + oid + ") failed" + (r == null ? "" : ": " + r.message) + "; the rest still run");
+                continue;
+            }
+            if (r.nothing) {
+                open |= !r.spends;
+                continue;
+            }
+            did = true;
+            gave |= r.gave;
+            stored |= r.stored;
+            if (r.message != null && !r.message.isEmpty()) lines.add(r.message);
+            if (item == null) item = r.item;
+            items.addAll(r.items);
+        }
+        // Nothing given: the search stays open if a step held it open (a roll held back), else the try counts.
+        if (!did) return open ? Outcome.Result.nothing() : Outcome.Result.empty();
+        return Outcome.Result.moved(lines.isEmpty() ? null : String.join("\n", lines), item, gave, stored).giving(items);
     }
 
     /** The seed this engine's rolls come from, for recording a run. */
@@ -257,7 +336,7 @@ public final class Affordances {
     }
 
     /**
-     * Every verb a script may name (section 29, {@code verbs()}): the verb table's entries, then any verb a
+     * Every verb a script may name ({@code verbs()}): the verb table's entries, then any verb a
      * loaded rule writes that the table doesn't define, in id order. Each is {@code {"id", "counts_as", "label"}};
      * {@code counts_as} is the verb it counts as (itself for a verb in its own right).
      */
@@ -327,12 +406,14 @@ public final class Affordances {
         for (String t : allTypes) {
             boolean hit = false;
             for (Rule r : allRules()) {
-                if (r.action != Action.USE || r.effect != Effect.OFFER || !kindMatches(r, kind)) continue;
+                if (r.action != Action.USE || r.trigger == Trigger.CONTACT || r.effect != Effect.OFFER || !kindMatches(r, kind) || namesAState(r)) continue;
                 if (!r.match.bound && typeMatches(r, t)) hit = true;
             }
             for (Bindings.Binding b : bindings.list) {
                 Selector s = b.selector;
                 if (s.families.isEmpty() && s.ids.isEmpty()) continue;
+                Rule br = b.inline != null ? b.inline : rule(b.ruleId);
+                if (br != null && br.trigger == Trigger.CONTACT) continue; // no key: nothing to patch
                 boolean fam = s.families.isEmpty();
                 for (String f : s.families) if (inFamily(f, t)) fam = true;
                 if (fam && (s.ids.isEmpty() || Text.anyGlob(s.ids, t))) hit = true;
@@ -340,6 +421,36 @@ public final class Affordances {
             if (hit) out.add(t);
         }
         return out;
+    }
+
+    /**
+     * The states, by type, that some {@code use} rule names ({@code "match": {"state": "Open"}}), from the adapter's
+     * full list of plain types: the adapter makes the interact key answer in that state only, and leaves the type's
+     * other states as they are (a shut coffin keeps opening). Order follows the input; states are sorted.
+     */
+    public Map<String, List<String>> statesToAnswer(Target.Kind kind, List<String> allTypes) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (String t : allTypes) {
+            java.util.TreeSet<String> states = new java.util.TreeSet<>();
+            for (Rule r : allRules()) {
+                if (r.action != Action.USE || r.trigger == Trigger.CONTACT || r.effect != Effect.OFFER || !kindMatches(r, kind) || !namesAState(r)) continue;
+                if (!r.match.bound && typeMatches(r, t)) states.add(r.match.state);
+            }
+            if (!states.isEmpty()) out.put(t, new ArrayList<>(states));
+        }
+        return out;
+    }
+
+    /** True if the rule names a state other than the plain one: it answers only there. */
+    private static boolean namesAState(Rule r) {
+        return r.match.state != null && !Target.DEFAULT_STATE.equals(r.match.state);
+    }
+
+    /** True if the target is in the state the rule names, or the rule names none. */
+    private static boolean stateMatches(Rule r, Target t) {
+        if (r.match.state == null) return true;
+        String want = Target.DEFAULT_STATE.equals(r.match.state) ? null : r.match.state;
+        return java.util.Objects.equals(want, t.state);
     }
 
     /**
@@ -375,7 +486,70 @@ public final class Affordances {
         return out;
     }
 
+    /**
+     * Where rules from two mods share one roll without either saying so: the same verb in the same slot on the same
+     * types, with different outcomes. Every such rule's rows go into the roll whatever its priority, so a pack that
+     * meant to replace a verb gets the other's outcomes some of the time. One line for each pair, naming up to three
+     * types; empty when no packs meet. Pairs that can't be offered together (different states, different cells, items in
+     * hand that nothing satisfies both of) are left out.
+     */
+    public List<String> sharedRolls(List<String> allTypes) {
+        List<Rule> offers = new ArrayList<>();
+        for (Rule r : rules) if (r.effect == Effect.OFFER && r.action == Action.USE && !r.match.bound && r.verb != null) offers.add(r);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < offers.size(); i++) {
+            for (int j = i + 1; j < offers.size(); j++) {
+                Rule a = offers.get(i), b = offers.get(j);
+                if (!a.verb.equals(b.verb) || a.trigger != b.trigger || pack(a).equals(pack(b))) continue;
+                if (a.match.kind != null && b.match.kind != null && a.match.kind != b.match.kind) continue;
+                if (a.match.state != null && b.match.state != null && !a.match.state.equals(b.match.state)) continue;
+                if (a.match.cell != null && b.match.cell != null && !a.match.cell.equals(b.match.cell)) continue;
+                if (!heldMeets(a, b) || sameRows(a, b)) continue;
+                List<String> on = new ArrayList<>();
+                for (String t : allTypes) if (typeMatches(a, t) && typeMatches(b, t)) on.add(t);
+                if (on.isEmpty()) continue;
+                String names = on.size() <= 3 ? String.join(", ", on) : String.join(", ", on.subList(0, 3)) + " and " + (on.size() - 3) + " more";
+                out.add(a.verb + " (" + a.trigger.name().toLowerCase(java.util.Locale.ROOT) + " slot) on " + names + ": " + a.id + " and " + b.id
+                    + " share one roll, so either's outcomes may come up, whatever their priority; a verb of its own or not_families keeps them apart");
+            }
+        }
+        return out;
+    }
+
+    private static String pack(Rule r) {
+        int slash = r.id.indexOf('/');
+        return slash < 0 ? "" : r.id.substring(0, slash);
+    }
+
+    private static boolean sameRows(Rule a, Rule b) {
+        if (a.outcomes.size() != b.outcomes.size()) return false;
+        for (int k = 0; k < a.outcomes.size(); k++) {
+            OutcomeRow x = a.outcomes.get(k), y = b.outcomes.get(k);
+            if (x.weight != y.weight || !x.outcome.equals(y.outcome) || !x.args.equals(y.args) || !x.when.equals(y.when)) return false;
+        }
+        return true;
+    }
+
+    /** True if some item (or an empty hand) could satisfy both rules. */
+    private boolean heldMeets(Rule a, Rule b) {
+        if (a.match.heldEmpty) return b.match.heldEmpty || b.match.held.isEmpty();
+        if (b.match.heldEmpty) return a.match.held.isEmpty();
+        if (a.match.held.isEmpty() || b.match.held.isEmpty()) return true;
+        for (String x : heldPatterns(a)) for (String y : heldPatterns(b)) if (Text.glob(x, y) || Text.glob(y, x)) return true;
+        return false;
+    }
+
+    private List<String> heldPatterns(Rule r) {
+        List<String> out = new ArrayList<>();
+        for (String h : r.match.held) {
+            if (!h.startsWith("#")) out.add(h);
+            else if (itemFamilies.containsKey(h.substring(1))) out.addAll(itemFamilies.get(h.substring(1)));
+        }
+        return out;
+    }
+
     private boolean typeMatches(Rule r, String type) {
+        for (String f : r.match.notFamilies) if (inFamily(f, type)) return false;
         if (!r.match.families.isEmpty()) {
             boolean any = false;
             for (String f : r.match.families) if (inFamily(f, type)) any = true;
@@ -393,18 +567,75 @@ public final class Affordances {
     /** True if the rule's match holds for this interaction (conditions aside). */
     private boolean matches(Rule r, Interaction in) {
         if (r.action != in.action) return false;
-        if (r.action == Action.USE && r.trigger != in.trigger) return false;
+        if (r.action == Action.USE && slotFor(r, in.target) != in.trigger) return false;
+        if (r.trigger == Trigger.CONTACT && !sideCounts(r.from, "step_on".equals(r.verb), in.side, in.again)) return false;
         if (!kindMatches(r, in.target.kind)) return false;
         if (r.match.bound) {
             if (!bindings.isBound(r.id, in.target, in.actor)) return false;
-            if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty()) && !typeMatches(r, in.target.type)) return false;
+            if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty() || !r.match.notFamilies.isEmpty()) && !typeMatches(r, in.target.type)) return false;
         } else if (!typeMatches(r, in.target.type)) {
             return false;
         }
         if (r.match.heldEmpty && in.held != null) return false;
         if (!r.match.held.isEmpty() && !heldMatches(r.match.held, in.held)) return false;
         if (!r.match.placing.isEmpty() && !Text.anyGlob(r.match.placing, in.placing)) return false;
-        return true;
+        return stateMatches(r, in.target) && cellMatches(r.match.cell, in.target);
+    }
+
+    /** True if the cell pressed suits the rule's {@code cell}: the lowest layer for base, above it for upper. */
+    static boolean cellMatches(String cell, Target t) {
+        if (cell == null) return true;
+        return Rule.Match.CELL_UPPER.equals(cell) == t.upper;
+    }
+
+    /**
+     * The slot a rule answers in at this target. A bound rule on a block with a use of its own (a chest, a door)
+     * answers on the third slot (Hytale: Ctrl+F), whatever slot it names, so the first stays the block's own (F opens
+     * the chest). Every other rule answers where it says.
+     */
+    public Trigger slotFor(Rule r, Target t) {
+        return r.match.bound && r.action == Action.USE && r.trigger != Trigger.THIRD && r.trigger != Trigger.CONTACT && places.nativeUse(t)
+            ? Trigger.THIRD : r.trigger;
+    }
+
+    /**
+     * True if a touch from this side counts. {@code from} null is the default: stepping on something means standing on
+     * it, or being in it where it can be walked into; any other verb takes any side. A rule that takes any side fires
+     * once however the character moves round the block, so a touch that only changed sides ({@code again}) doesn't count.
+     */
+    static boolean sideCounts(String from, boolean stepOn, String side, boolean again) {
+        if (side == null) return true; // nobody is touching it: the question is what could answer
+        if (from == null && stepOn) return Interaction.TOP.equals(side) || Interaction.INSIDE.equals(side) && !again;
+        if (from == null || Interaction.ANY.equals(from)) return !again;
+        return from.equals(side);
+    }
+
+    /**
+     * True if anything in this world answers a touch: a loaded or bound rule with the trigger {@code contact}, or a
+     * trap set to spring that way. An adapter that watches characters' feet needn't look until something does.
+     */
+    public boolean hearsContact(String world) {
+        for (Rule r : rules) if (r.trigger == Trigger.CONTACT && !r.match.bound) return true;
+        for (Bindings.Binding b : bindings.list) { // a rule for bindings asks only once something is bound to it
+            Rule r = b.inline != null ? b.inline : rule(b.ruleId);
+            if (r != null && r.trigger == Trigger.CONTACT) return true;
+        }
+        for (WorldState.Trap t : state(world).traps.values()) if ("contact".equals(t.trigger)) return true;
+        return false;
+    }
+
+    /** The loaded and bound rules that answer a touch. */
+    public List<Rule> contactRules() {
+        List<Rule> out = new ArrayList<>();
+        for (Rule r : allRules()) if (r.trigger == Trigger.CONTACT) out.add(r);
+        return out;
+    }
+
+    /** The types, from the adapter's full list, that a rule's own match takes (a bound rule's binding isn't asked). */
+    public List<String> typesOf(Rule r, List<String> allTypes) {
+        List<String> out = new ArrayList<>();
+        for (String t : allTypes) if (typeMatches(r, t)) out.add(t);
+        return out;
     }
 
     /** The built-in condition types: the core's own state, so it answers them itself, in every game. */
@@ -416,12 +647,41 @@ public final class Affordances {
      * before this press. Either bound may be left out.
      */
     public static final String CONDITION_TRIES = "customaffordances.tries";
+    /**
+     * {@code {"type": "customaffordances.spent", "rule": "<id>"}}: that rule (this one if left out) is used up at this
+     * target, for this character or for everyone, as its depletion says. A rule id without a namespace is looked for
+     * beside the asking rule.
+     */
+    public static final String CONDITION_SPENT = "customaffordances.spent";
+    /**
+     * {@code {"type": "customaffordances.share", "share": 0.4, "salt": "<word>"}}: this block is among that share of
+     * blocks, fixed by its position and the salt, so the same block always answers the same. A box's restless ones.
+     */
+    public static final String CONDITION_SHARE = "customaffordances.share";
+    /**
+     * {@code {"type": "customaffordances.actor", "is": "player"}} or {@code "creature"}: who is acting. Judged in a
+     * rule's and a row's {@code when}; anywhere without an interaction (a trap's {@code unless}) it's unknown.
+     */
+    public static final String CONDITION_ACTOR = "customaffordances.actor";
+
+    /** As below, with the interaction at hand: it also answers who is acting ({@link #CONDITION_ACTOR}). */
+    private Tri evaluate(Object c, Interaction in, Rule r) {
+        if (c instanceof Map && CONDITION_ACTOR.equals(((Map<?, ?>) c).get("type"))) {
+            Object want = ((Map<?, ?>) c).get("is");
+            if (!"player".equals(want) && !"creature".equals(want)) return Tri.UNKNOWN;
+            boolean is = "creature".equals(want) == in.creature;
+            if (Boolean.TRUE.equals(((Map<?, ?>) c).get("inverse"))) is = !is;
+            return is ? Tri.TRUE : Tri.FALSE;
+        }
+        return evaluate(c, in.actor, in.target, r);
+    }
 
     /**
      * One condition: the built-in types here ({@code {"type": "customaffordances.locked"}}, with
      * {@code "inverse": true} for "not locked"), anything else through the conditions port.
      */
     private Tri evaluate(Object c, String actor, Target target, Rule r) {
+        if (c instanceof Map && CONDITION_ACTOR.equals(((Map<?, ?>) c).get("type"))) return Tri.UNKNOWN; // no interaction here
         if (c instanceof Map) {
             Object type = ((Map<?, ?>) c).get("type");
             if (CONDITION_LOCKED.equals(type) || CONDITION_TRAPPED.equals(type)) {
@@ -435,6 +695,34 @@ public final class Affordances {
                 long n = triesBefore(actor, target, r);
                 boolean is = (!(cm.get("min") instanceof Number) || n >= ((Number) cm.get("min")).longValue())
                     && (!(cm.get("max") instanceof Number) || n <= ((Number) cm.get("max")).longValue());
+                if (Boolean.TRUE.equals(cm.get("inverse"))) is = !is;
+                return is ? Tri.TRUE : Tri.FALSE;
+            }
+            if (CONDITION_SPENT.equals(type)) {
+                Map<?, ?> cm = (Map<?, ?>) c;
+                if (actor == null || target == null) return Tri.UNKNOWN;
+                // One rule, or any of several ("rule": [...]); none named: the asking rule.
+                List<Rule> of = new ArrayList<>();
+                List<Object> names = cm.get("rule") instanceof List ? new ArrayList<>((List<?>) cm.get("rule"))
+                    : cm.get("rule") instanceof String ? List.of(cm.get("rule")) : List.of();
+                for (Object n : names) {
+                    if (!(n instanceof String)) continue;
+                    String id = (String) n;
+                    Rule x = rule(id);
+                    if (x == null && id.indexOf(':') < 0 && r != null && r.id.indexOf('/') > 0) x = rule(r.id.substring(0, r.id.lastIndexOf('/') + 1) + id);
+                    if (x != null) of.add(x);
+                }
+                if (names.isEmpty() && r != null) of.add(r);
+                if (of.isEmpty()) return Tri.UNKNOWN;
+                boolean is = false;
+                for (Rule x : of) is |= isDepleted(state(target.world), x, Interaction.use(actor, target, Trigger.PRIMARY, null), clock.now());
+                if (Boolean.TRUE.equals(cm.get("inverse"))) is = !is;
+                return is ? Tri.TRUE : Tri.FALSE;
+            }
+            if (CONDITION_SHARE.equals(type)) {
+                Map<?, ?> cm = (Map<?, ?>) c;
+                if (target == null || !(cm.get("share") instanceof Number)) return Tri.UNKNOWN;
+                boolean is = seeded(target, "share|" + cm.get("salt")) < ((Number) cm.get("share")).doubleValue();
                 if (Boolean.TRUE.equals(cm.get("inverse"))) is = !is;
                 return is ? Tri.TRUE : Tri.FALSE;
             }
@@ -458,16 +746,22 @@ public final class Affordances {
      * A block game uses the first to set the type's hold and prompt, since those are per type, not per press.
      */
     public List<Rule> offersFor(Target.Kind kind, String type, Trigger slot) {
+        return offersFor(kind, type, null, slot);
+    }
+
+    /** {@link #offersFor(Target.Kind, String, Trigger)} in a state: the rules that name it, or none if null. */
+    public List<Rule> offersFor(Target.Kind kind, String type, String state, Trigger slot) {
         List<Rule> out = new ArrayList<>();
         for (Rule r : sortedRules()) {
             if (r.action != Action.USE || r.effect != Effect.OFFER || r.trigger != slot || !kindMatches(r, kind)) continue;
+            if (state == null ? namesAState(r) : !state.equals(r.match.state)) continue;
             if (!r.match.bound ? typeMatches(r, type) : boundCouldCover(r, type)) out.add(r);
         }
         return out;
     }
 
     private boolean boundCouldCover(Rule r, String type) {
-        if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty()) && !typeMatches(r, type)) return false;
+        if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty() || !r.match.notFamilies.isEmpty()) && !typeMatches(r, type)) return false;
         for (Bindings.Binding b : bindings.list) {
             if (!b.ruleId.equals(r.id)) continue;
             Selector s = b.selector;
@@ -482,7 +776,7 @@ public final class Affordances {
     /** A rule's own conditions: any FALSE hides it; UNKNOWN never does. */
     private boolean ruleConditionsAllow(Rule r, Interaction in) {
         for (Object c : r.when) {
-            if (evaluate(c, in.actor, in.target, r) == Tri.FALSE) return false;
+            if (evaluate(c, in, r) == Tri.FALSE) return false;
         }
         return true;
     }
@@ -549,10 +843,10 @@ public final class Affordances {
         WorldState.Lock lock = state(in.target.world).locks.get(lockKey(in.target));
         if (lock != null && !lock.type.equals(in.target.type)) lock = null; // a different thing there is new
         if (lock != null && in.action == Action.USE && in.trigger == Trigger.PRIMARY && !lock.key.equals(in.held) && LOCK_PRIORITY > denyPriority) {
-            // A pick in hand (a rule that counts as unlock under another name: section 15) is let through to a
+            // A pick in hand (a rule that counts as unlock under another name) is let through to a
             // lock that can be picked; any other item, or a lock that can't be, is denied.
             boolean pick = in.held != null && picksLocks(in);
-            // A binding written as unlock that takes this item here (flowers made a key, section 18) is a key too.
+            // A binding written as unlock that takes this item here (flowers made a key) is a key too.
             boolean boundKey = in.held != null && boundKeyTakes(in);
             if (!boundKey && (!pick || !isPickable(lock, in.actor))) {
                 denyPriority = LOCK_PRIORITY;
@@ -563,7 +857,11 @@ public final class Affordances {
         // Rules: match, then conditions.
         Map<String, List<Rule>> offers = new LinkedHashMap<>();
         for (Rule r : sortedRules()) {
+            if (in.creature && r.depletion == Depletion.PER_WORLD && !r.match.bound) continue; // the world's find is a player's
             if (!matches(r, in) || !ruleConditionsAllow(r, in)) continue;
+            // A binding moved to the third slot of a block with its own use steps aside there once this character has
+            // spent it, so the block's own verb in that slot (Listen at a door) is back.
+            if (r.match.bound && r.effect == Effect.OFFER && in.action == Action.USE && places.nativeUse(in.target) && ruleSpent(r, in)) continue;
             if (r.effect == Effect.DENY) {
                 if (r.priority > denyPriority) {
                     denyPriority = r.priority;
@@ -574,12 +872,20 @@ public final class Affordances {
                 offers.computeIfAbsent(r.verb, k -> new ArrayList<>()).add(r); // merge: same verb (as it counts) in this slot
             }
         }
-        // A lock stops storing and taking on any key (section 26: a locked shelf is private); plain F is above.
-        if (lock != null && !lock.key.equals(in.held) && LOCK_PRIORITY > denyPriority
-            && (offers.remove("store") != null | offers.remove("take") != null) && offers.isEmpty()) {
-            denyPriority = LOCK_PRIORITY;
-            deniedBy = "lock";
-            denyMessage = Messages.LOCKED;
+        // A lock stops storing, taking and trading in any slot (a locked shelf or stand is private), whatever a pack
+        // calls the verb: a rule whose rows move what the block holds counts too. Plain F is above.
+        if (lock != null && in.action == Action.USE && !lock.key.equals(in.held) && LOCK_PRIORITY > denyPriority) {
+            boolean stopped = false;
+            for (var it = offers.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, List<Rule>> e = it.next();
+                stopped |= HOLDING_VERBS.contains(e.getKey()) ? e.getValue().removeIf(r -> true) : e.getValue().removeIf(Affordances::movesHoldings);
+                if (e.getValue().isEmpty()) it.remove();
+            }
+            if (stopped && offers.isEmpty()) {
+                denyPriority = LOCK_PRIORITY;
+                deniedBy = "lock";
+                denyMessage = Messages.LOCKED;
+            }
         }
         Weighed w = new Weighed();
         for (Map.Entry<String, List<Rule>> e : offers.entrySet()) {
@@ -608,6 +914,20 @@ public final class Affordances {
         return w;
     }
 
+    /** True if a row of the rule, or a step of one, puts something into the block's holdings or takes it out. */
+    private static boolean movesHoldings(Rule r) {
+        for (OutcomeRow row : r.outcomes) if (movesHoldings(row.outcome, row.args)) return true;
+        return false;
+    }
+
+    private static boolean movesHoldings(Object outcome, Object args) {
+        if (HOLDING_OUTCOMES.contains(String.valueOf(outcome))) return true;
+        if (args instanceof Map<?, ?> m && m.get("steps") instanceof List<?> steps) {
+            for (Object s : steps) if (s instanceof Map<?, ?> step && movesHoldings(step.get("outcome"), step.get("args"))) return true;
+        }
+        return false;
+    }
+
     /** Rules by priority (highest first), then id: the order merging and ties use. */
     private List<Rule> sortedRules() {
         List<Rule> s = allRules();
@@ -623,26 +943,32 @@ public final class Affordances {
      */
     public Session start(Interaction in, Decision.Verb verb) {
         long now = clock.now();
+        if (coolingDown(in, verb, now)) return new Session(0, in, verb, now, Messages.COOLDOWN);
+        Session s = new Session(nextSession++, in, verb, now, null);
+        open.put(s.id, s);
+        emit(new AffordanceEvent(AffordanceEvent.Type.STARTED, in.actor, in.target, verb.lead().id, verb.id, verb.lead().verbId, verb.label, now, null, null,
+            bindingFor(verb.lead(), in), null, verb.holdSeconds).byCreature(in.creature));
+        return s;
+    }
+
+    /** True when a cooldown refuses this verb to this actor here, now: the block's, or the actor's own. */
+    private boolean coolingDown(Interaction in, Decision.Verb verb, long now) {
         WorldState st = state(in.target.world);
         // With a binding for this character, only its own cooldown refuses: the ordinary side sits a press out instead.
         boolean anyBound = bindingFor(verb.lead(), in) != null;
         for (Rule r : verb.rules) {
             if (anyBound && bindingFor(r, in) == null) continue;
-            Long until = st.cooldowns.get(in.actor + "|" + counted(r));
-            if (until != null && until > now) return new Session(0, in, verb, now, Messages.COOLDOWN);
+            Long until = st.cooldowns.get(cooldownKey(r, in.actor, in.target));
+            if (until != null && until > now) return true;
         }
-        Session s = new Session(nextSession++, in, verb, now, null);
-        open.put(s.id, s);
-        emit(new AffordanceEvent(AffordanceEvent.Type.STARTED, in.actor, in.target, verb.lead().id, verb.id, verb.lead().verbId, verb.label, now, null, null,
-            bindingFor(verb.lead(), in), null, verb.holdSeconds));
-        return s;
+        return false;
     }
 
     /** The hold was cut short (damage, letting go, moving away). Announces INTERRUPTED. False if the session wasn't open. */
     public boolean interrupt(Session s, String reason) {
         if (s == null || open.remove(s.id) == null) return false;
         emit(new AffordanceEvent(AffordanceEvent.Type.INTERRUPTED, s.interaction.actor, s.interaction.target, s.verb.lead().id, s.verb.id, s.verb.lead().verbId, s.verb.label,
-            clock.now(), null, reason, bindingFor(s.verb.lead(), s.interaction), null, 0));
+            clock.now(), null, reason, bindingFor(s.verb.lead(), s.interaction), null, 0).byCreature(s.interaction.creature));
         return true;
     }
 
@@ -651,7 +977,7 @@ public final class Affordances {
         final Rule rule;
         final int index;
         final OutcomeRow row;
-        /** Its weight as rolled, in thousandths (a bonus moves it: section 31). */
+        /** Its weight as rolled, in thousandths (a bonus moves it). */
         final long w;
 
         Entry(Rule rule, int index, OutcomeRow row, long w) {
@@ -701,7 +1027,7 @@ public final class Affordances {
         WorldState st = state(in.target.world);
         List<Rule> ready = new ArrayList<>();
         for (Rule r : ordinary) {
-            Long until = st.cooldowns.get(in.actor + "|" + counted(r));
+            Long until = st.cooldowns.get(cooldownKey(r, in.actor, in.target));
             if (until == null || until <= now) ready.add(r);
         }
         if (first.kind != Completion.Kind.GIVEN) {
@@ -709,7 +1035,11 @@ public final class Affordances {
             return withConsume(roll(s, part(s.verb, ready), true), verbConsumes, null);
         }
         if (ready.isEmpty()) return withConsume(first, verbConsumes, null);
+        boolean gave = lastGave, stored = lastStored;
         Completion second = roll(s, part(s.verb, ready), false);
+        // What either side did counts: an ordinary serve that finds the cell just filled doesn't undo the binding's.
+        lastGave |= gave;
+        lastStored |= stored;
         if (second.kind != Completion.Kind.GIVEN) return withConsume(first, verbConsumes, null);
         return withConsume(first, verbConsumes + second.consumeHeld, second);
     }
@@ -734,7 +1064,7 @@ public final class Affordances {
         WorldState st = state(in.target.world);
         List<Entry> table = new ArrayList<>();
         boolean depletedSome = false, placedSome = false;
-        // Section 28: a block a player placed gives no general finds and no lore; bindings, leads and holdings still work.
+        // A block a player placed gives no general finds and no lore; bindings, leads and holdings still work.
         boolean placed = !placedHoldFinds && places.worldGenerated(in.target) == Tri.FALSE;
         List<Rule> generalOffered = new ArrayList<>();
         Map<String, Double> asked = new LinkedHashMap<>();
@@ -745,6 +1075,7 @@ public final class Affordances {
             for (int k = 0; k < r.outcomes.size(); k++) {
                 OutcomeRow row = r.outcomes.get(k);
                 if (!outcomes.has(row.outcome, row.args) || row.weight <= 0) continue; // absent providers drop out
+                if (in.creature && LORE_OUTCOMES.contains(row.outcome)) continue; // a creature learns nothing
                 if (row.isLead()) {
                     if (!allTrue(row.when, in, r)) continue; // a lead row needs its lead: UNKNOWN leaves it out
                     if (row.oncePerCharacter && st.depleted.containsKey(leadKey(r, k, in.actor))) continue;
@@ -770,15 +1101,20 @@ public final class Affordances {
         for (Entry e : table) total += e.w;
         Rule lead = verb.lead();
         if (total == 0) {
-            String msg = placedSome ? Messages.PLACED_EMPTY : depletedSome ? Messages.DEPLETED : (lead.message != null ? lead.message : Messages.NOTHING);
-            setCooldowns(st, verb, in.actor, now);
+            // Looking at a thing isn't searching it: an examine never answers with a search's words.
+            RuleLoader.VerbEntry entry = verbs.get(lead.verbId);
+            boolean look = "examine".equals(entry != null && entry.is != null ? entry.is : lead.verbId);
+            String msg = look && depletedSome ? Messages.LOOKED : placedSome && !look ? Messages.PLACED_EMPTY : depletedSome ? Messages.DEPLETED
+                : (lead.message != null ? lead.message : Messages.NOTHING);
+            setCooldowns(st, verb, in, now);
             save(in.target.world);
             String via = bindingFor(lead, in);
             // A rule that is only its message (an inscription) gave its line: gave is true.
             boolean ownLine = !depletedSome && !placedSome && lead.message != null;
             for (Rule r : verb.rules) ownLine &= r.outcomes.isEmpty();
             if (announceEmpty) emit(new AffordanceEvent(AffordanceEvent.Type.COMPLETED, in.actor, in.target, lead.id, verb.id, lead.verbId, verb.label, now, null, null, via,
-                null, 0, null, ownLine));
+                null, 0, null, ownLine, in.creature));
+            lastGave = ownLine;
             return new Completion(depletedSome ? Completion.Kind.DEPLETED : Completion.Kind.NOTHING, null, null, false, msg, 0, null,
                 via, s.verb.cue());
         }
@@ -792,9 +1128,10 @@ public final class Affordances {
             pick -= e.w;
         }
         // Run it.
-        boolean ok = true, nothing = false;
+        boolean ok = true, nothing = false, unspent = false, got = true, stored = false;
         String msg;
         Map<String, Object> item = null;
+        List<Map<String, Object>> items = List.of();
         String oid = chosen.row.outcome;
         Object rowText = chosen.row.args.get("text"); // a none or consume_held row may say its own line (a pick that fails, or snaps)
         if (OutcomeRegistry.NONE.equals(oid)) {
@@ -808,7 +1145,7 @@ public final class Affordances {
             Outcome.Result res;
             try {
                 res = o.run(new Outcome.Context(in.actor, in.target, chosen.rule.id, verb.id, chosen.rule.verbId, chosen.rule.label,
-                    chosen.row.args, in.held));
+                    chosen.row.args, in.held, in.creature));
             } catch (RuntimeException ex) {
                 log.warn("outcome " + oid + " threw: " + ex);
                 res = Outcome.Result.failed(Messages.NO_EFFECT);
@@ -817,27 +1154,36 @@ public final class Affordances {
             ok = res.ok;
             msg = res.message;
             item = res.item;
+            items = res.items;
+            got = res.gave;
+            stored = res.stored;
             // It ran and found nothing to give (an empty loot roll, no lore left): the row's own "nothing" line.
             nothing = res.nothing;
-            if (res.nothing) msg = rowText instanceof String ? (String) rowText : chosen.rule.message != null ? chosen.rule.message : Messages.NOTHING;
+            unspent = res.nothing && !res.spends;
+            if (res.nothing) msg = rowText instanceof String ? (String) rowText : chosen.rule.message != null ? chosen.rule.message
+                : res.message != null ? res.message : Messages.NOTHING;
         }
         // Record: a general roll depletes every rule that offered general rows; a lead row is depleted on its own.
-        if (chosen.row.isLead()) {
+        // An outcome that delivered nothing and keeps the search open (a roll whose items were all held back) isn't a
+        // find: nothing is spent. One that rolled nothing at all is spent like any try.
+        if (!unspent && chosen.row.isLead()) {
             if (chosen.row.oncePerCharacter) st.depleted.put(leadKey(chosen.rule, chosen.index, in.actor), now);
-        } else {
+        } else if (!unspent) {
             for (Rule r : generalOffered) {
                 if (r.depletion != Depletion.NONE) st.depleted.put(generalKey(r, in), now);
             }
         }
-        setCooldowns(st, verb, in.actor, now);
+        setCooldowns(st, verb, in, now);
         save(in.target.world);
         String via = bindingFor(chosen.rule, in);
         // gave: the character got something (an item, lore, an effect, a line of its own); not a none row or an empty roll.
-        boolean gave = ok && !nothing && !OutcomeRegistry.NONE.equals(oid) && !OUTCOME_CONSUME_HELD.equals(oid);
+        boolean gave = ok && got && !nothing && !OutcomeRegistry.NONE.equals(oid) && !OUTCOME_CONSUME_HELD.equals(oid);
         // A rule written as just its message (an inscription) has one none row: its line is what it gives.
         if (OutcomeRegistry.NONE.equals(oid) && !(rowText instanceof String) && chosen.rule.outcomes.size() == 1 && chosen.rule.message != null) gave = true;
         emit(new AffordanceEvent(AffordanceEvent.Type.COMPLETED, in.actor, in.target, chosen.rule.id, verb.id, chosen.rule.verbId, verb.label, now, oid,
-            null, via, null, 0, item, gave));
+            null, via, null, 0, item, gave, in.creature, false, stored, gave ? items : List.of()));
+        lastGave = gave;
+        lastStored = stored;
         return new Completion(Completion.Kind.GIVEN, oid, chosen.rule.id, ok, msg, consumes(verb, in, chosen.row), chosen.row.mark, via, s.verb.cue());
     }
 
@@ -896,6 +1242,125 @@ public final class Affordances {
         if (l.pickable != null) return l.pickable;
         if (l.by != null && l.by.equals(actor)) return true;
         return l.authored || pickPlayerLocks;
+    }
+
+    /** Whether the last table rolled gave anything (as its COMPLETED event said). */
+    private boolean lastGave;
+    /** Whether it put something into the target. */
+    private boolean lastStored;
+
+    /** What {@link #act} did: whether it ran, the rule, whether it gave, and if refused, why. */
+    public static final class Acted {
+        public final boolean ran;
+        /** The rule that answered (when it ran, or was refused as spent or cooling down), else null. */
+        public final String rule;
+        public final boolean gave;
+        /** Whether it put something into the target (a store, a trade, a swap). */
+        public final boolean stored;
+        /** Null when it ran; else {@code no_rule}, {@code denied}, {@code locked}, {@code trapped}, {@code cooling_down}, {@code spent} or {@code unknown_verb}. */
+        public final String refused;
+        /** When it ran: what came of it (the adapter plays its cue and mark). Else null. */
+        public final Completion completion;
+        /** A trap that sprang on the actor, or null. */
+        public final Sprung sprung;
+
+        Acted(boolean ran, String rule, boolean gave, String refused, Completion completion, Sprung sprung) {
+            this(ran, rule, gave, false, refused, completion, sprung);
+        }
+
+        Acted(boolean ran, String rule, boolean gave, boolean stored, String refused, Completion completion, Sprung sprung) {
+            this.stored = stored;
+            this.ran = ran;
+            this.rule = rule;
+            this.gave = gave;
+            this.refused = refused;
+            this.completion = completion;
+            this.sprung = sprung;
+        }
+
+        @Override
+        public String toString() {
+            return ran ? "ran " + rule + (gave ? ", gave" : stored ? "" : ", gave nothing") + (stored ? ", stored" : "") : "refused: " + refused + (rule == null ? "" : " (" + rule + ")");
+        }
+    }
+
+    /**
+     * Runs a verb at once, with no hold, for an actor that has no keys to press: a creature, as another mod directs it.
+     * The verb is named (as written, or as it counts); rules are picked as for a player, in whichever slot offers
+     * it, and a deny, a lock, a trap, a cooldown and depletion all apply. The interaction should be
+     * {@link Interaction#byCreature}: then the world's finds aren't offered and lore is skipped. Announces STARTED
+     * and COMPLETED as a press does.
+     */
+    public Acted act(Interaction in, String verb) {
+        return act(in, verb, false);
+    }
+
+    /**
+     * As {@link #act(Interaction, String)}; with {@code show}, the use is done for show: a deny, a lock or a cooldown
+     * that would refuse a real use by this actor here ({@code cooling_down}) still refuses it, but nothing else is
+     * weighed or run. No outcome or trap runs; no cooldown, depletion or try is counted, and a spent find doesn't stop it. STARTED and COMPLETED go out marked show, and the completion carries the verb's cue and the
+     * lead rule's first marked row's {@code mark}, for the adapter to play.
+     */
+    public Acted act(Interaction in, String verb, boolean show) {
+        if (verb == null || verb.isEmpty()) return new Acted(false, null, false, "unknown_verb", null, null);
+        RuleLoader.VerbEntry ve = verbs.get(verb);
+        String base = ve != null && ve.is != null ? ve.is : verb;
+        boolean known = ve != null;
+        for (Rule r : allRules()) known |= verb.equals(r.verb) || verb.equals(r.verbId);
+        if (!known) return new Acted(false, null, false, "unknown_verb", null, null);
+        Decision.Verb chosen = null;
+        Interaction at = in;
+        Decision denied = null;
+        for (Trigger slot : new Trigger[] {Trigger.PRIMARY, Trigger.SECOND, Trigger.THIRD}) {
+            Interaction i = in.inSlot(slot);
+            Decision d = decide(i);
+            if (d.kind == Decision.Kind.DENY && denied == null) denied = d;
+            for (Decision.Verb v : d.verbs) {
+                if (v.id.equals(base)) {
+                    chosen = v;
+                    at = i;
+                    break;
+                }
+            }
+            if (chosen != null) break;
+        }
+        if (chosen == null) {
+            if (denied == null) return new Acted(false, null, false, "no_rule", null, null);
+            return new Acted(false, denied.deniedBy, false, "lock".equals(denied.deniedBy) ? "locked" : "denied", null, null);
+        }
+        if (show) {
+            if (coolingDown(at, chosen, clock.now())) return new Acted(false, chosen.lead().id, false, "cooling_down", null, null);
+            return shown(at, chosen);
+        }
+        Sprung sprung = springOnUse(at, chosen);
+        if (sprung != null && sprung.blocksUse) return new Acted(false, chosen.lead().id, false, "trapped", null, sprung);
+        Session s = start(at, chosen);
+        if (s.isRefused()) return new Acted(false, chosen.lead().id, false, "cooling_down", null, sprung);
+        lastGave = false;
+        lastStored = false;
+        Completion c = complete(s);
+        if (c.kind == Completion.Kind.DEPLETED) return new Acted(false, chosen.lead().id, false, "spent", c, sprung);
+        return new Acted(true, c.ruleId != null ? c.ruleId : chosen.lead().id, lastGave, lastStored, null, c, sprung);
+    }
+
+    /** A use for show: announced, its cue and mark handed back, nothing run or counted. */
+    private Acted shown(Interaction in, Decision.Verb v) {
+        long now = clock.now();
+        Rule lead = v.lead();
+        String via = bindingFor(lead, in);
+        Rule.Mark mark = null;
+        for (OutcomeRow row : lead.outcomes) {
+            if (row.mark != null) {
+                mark = row.mark;
+                break;
+            }
+        }
+        emit(new AffordanceEvent(AffordanceEvent.Type.STARTED, in.actor, in.target, lead.id, v.id, lead.verbId, v.label, now, null, null, via, null, 0)
+            .byCreature(in.creature).forShow());
+        emit(new AffordanceEvent(AffordanceEvent.Type.COMPLETED, in.actor, in.target, lead.id, v.id, lead.verbId, v.label, now, null, null, via, null, 0,
+            null, false, in.creature, true));
+        Completion c = new Completion(Completion.Kind.GIVEN, null, lead.id, true, null, 0, mark, via, v.cue());
+        return new Acted(true, lead.id, false, null, c, null);
     }
 
     // ------------------------------------------------------------------ tries
@@ -1013,15 +1478,24 @@ public final class Affordances {
         }
     }
 
-    private void setCooldowns(WorldState st, Decision.Verb verb, String actor, long now) {
+    private void setCooldowns(WorldState st, Decision.Verb verb, Interaction in, long now) {
         for (Rule r : verb.rules) {
-            if (r.cooldownSeconds > 0) st.cooldowns.put(actor + "|" + counted(r), now + (long) (r.cooldownSeconds * 1000));
+            if (r.cooldownSeconds > 0) st.cooldowns.put(cooldownKey(r, in.actor, in.target), now + (long) (r.cooldownSeconds * 1000));
         }
         st.prune(now);
     }
 
+    /**
+     * Where a rule's cooldown is kept: {@code actor|rule} for each character, or {@code @x,y,z|rule} when it counts
+     * for the block, whoever used it (the target's position).
+     */
+    private String cooldownKey(Rule r, String actor, Target t) {
+        if (r.cooldownPerBlock && t != null) return "@" + t.x + "," + t.y + "," + t.z + "|" + counted(r);
+        return actor + "|" + counted(r);
+    }
+
     private boolean allTrue(List<Object> when, Interaction in, Rule r) {
-        for (Object c : when) if (evaluate(c, in.actor, in.target, r) != Tri.TRUE) return false;
+        for (Object c : when) if (evaluate(c, in, r) != Tri.TRUE) return false;
         return true;
     }
 
@@ -1030,6 +1504,9 @@ public final class Affordances {
         for (Rule r : v.rules) if (r.alone && bindingFor(r, in) != null) return true;
         return false;
     }
+
+    /** Outcomes that teach the actor something: skipped for a creature. */
+    public static final java.util.Set<String> LORE_OUTCOMES = java.util.Set.of("Hledjolf:KnowItAll/recover_lore");
 
     /** Outcomes that are finds or lore: what a block a player placed doesn't give. */
     public static final java.util.Set<String> FIND_OUTCOMES = new java.util.HashSet<>(java.util.List.of(
@@ -1041,20 +1518,23 @@ public final class Affordances {
 
     /**
      * True when this character has spent everything the verb could give here: every rule's general rows are used up
-     * and no lead row is left. A rule that is never used up is never spent. On a block with its own F, a spent
-     * binding leaves the press to the game.
+     * and no lead row is left. A rule that is never used up is never spent. On a block with its own use, a spent
+     * binding steps aside from the third slot (see {@link #slotFor}).
      */
     public boolean spent(Interaction in, Decision.Verb v) {
-        WorldState st = state(in.target.world);
-        long now = clock.now();
-        for (Rule r : v.rules) {
-            if (!isDepleted(st, r, in, now)) return false;
-            for (int k = 0; k < r.outcomes.size(); k++) {
-                OutcomeRow row = r.outcomes.get(k);
-                if (row.isLead() && allTrue(row.when, in, r) && !(row.oncePerCharacter && st.depleted.containsKey(leadKey(r, k, in.actor)))) return false;
-            }
-        }
+        for (Rule r : v.rules) if (!ruleSpent(r, in)) return false;
         return !v.rules.isEmpty();
+    }
+
+    /** True when this character has spent everything the rule could give here (see {@link #spent}). */
+    private boolean ruleSpent(Rule r, Interaction in) {
+        WorldState st = state(in.target.world);
+        if (!isDepleted(st, r, in, clock.now())) return false;
+        for (int k = 0; k < r.outcomes.size(); k++) {
+            OutcomeRow row = r.outcomes.get(k);
+            if (row.isLead() && allTrue(row.when, in, r) && !(row.oncePerCharacter && st.depleted.containsKey(leadKey(r, k, in.actor)))) return false;
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ depletion and contents
@@ -1123,7 +1603,7 @@ public final class Affordances {
 
     /**
      * Locks a thing so plain use is denied without the key: a player-applied lock. Refused (false) on a thing players
-     * made unless the operator allows it, or when the place can't tell. It can be picked only
+     * made (unless they placed it themselves, or the operator allows it), or when the place can't tell. It can be picked only
      * if the operator allows picking player-applied locks.
      */
     public boolean lock(Target t, String keyItem) {
@@ -1132,12 +1612,13 @@ public final class Affordances {
 
     /** As {@link #lock(Target, String)}, recording who put it on: they may always pick it. */
     public boolean lock(Target t, String keyItem, String by) {
-        if (!locksOnPlayerMade && places.worldGenerated(t) != Tri.TRUE) return false;
+        // On what players made, only whoever placed it may, unless the operator allows anyone.
+        if (!locksOnPlayerMade && places.worldGenerated(t) != Tri.TRUE && (by == null || !by.equals(places.placedBy(t)))) return false;
         return putLock(t, keyItem, false, null, by);
     }
 
     /**
-     * An authored lock (a pack, quest or prefab says this chest is locked: section 14, decision 11): content
+     * An authored lock (a pack, quest or prefab says this chest is locked): content
      * the operator installed, so world generation isn't checked. Any item of the key's type opens it. It can be picked.
      */
     public boolean lockAuthored(Target t, String keyItem) {
@@ -1240,7 +1721,7 @@ public final class Affordances {
 
     /**
      * A trap, as given to {@link #arm} or {@link #armAuthored}: the outcome it runs on whoever
-     * springs it, its args, {@code use} ({@code contact} is 1.1), whether it clears once sprung, and whether it stops the use.
+     * springs it, its args, {@code use}, {@code take} or {@code contact}, whether it clears once sprung, and whether it stops the use.
      */
     public static final class TrapSpec {
         public final String outcome;
@@ -1248,13 +1729,29 @@ public final class Affordances {
         public final String trigger;
         public final boolean once;
         public final boolean blocksUse;
+        /** The side a {@code contact} trap minds: top, side, inside or any; null is any. */
+        public String from;
+        /** A {@code take} trap's condition, judged after the take: when it holds, the trap doesn't spring. */
+        public final Object unless;
 
         public TrapSpec(String outcome, Map<String, Object> args, String trigger, boolean once, boolean blocksUse) {
+            this(outcome, args, trigger, once, blocksUse, null);
+        }
+
+        public TrapSpec(String outcome, Map<String, Object> args, String trigger, boolean once, boolean blocksUse, Object unless) {
+            this.unless = unless;
             this.outcome = outcome;
             this.args = args == null ? new LinkedHashMap<>() : args;
             this.trigger = trigger == null ? "use" : trigger;
             this.once = once;
             this.blocksUse = blocksUse;
+        }
+
+        /** A trap that springs on whoever touches the block from that side. */
+        public static TrapSpec contact(String outcome, Map<String, Object> args, boolean once, String from) {
+            TrapSpec s = new TrapSpec(outcome, args, "contact", once, false);
+            s.from = from;
+            return s;
         }
     }
 
@@ -1271,9 +1768,13 @@ public final class Affordances {
 
     private boolean putTrap(Target t, TrapSpec spec, boolean authored) {
         if (!t.kind.isThing() || spec == null || spec.outcome == null) return false;
-        // Walk-into traps ("contact") are 1.1: nothing hears a block walked into yet.
-        if (!"use".equals(spec.trigger)) return false;
-        state(t.world).traps.put(t.key(), new WorldState.Trap(spec.outcome, spec.args, spec.trigger, spec.once, spec.blocksUse, t.type, authored));
+        boolean contact = "contact".equals(spec.trigger);
+        if (!"use".equals(spec.trigger) && !"take".equals(spec.trigger) && !contact) return false;
+        if (contact && spec.from != null && !Interaction.SIDES.contains(spec.from)) return false;
+        WorldState.Trap tr = new WorldState.Trap(spec.outcome, spec.args, spec.trigger, spec.once, spec.blocksUse, t.type, authored,
+            "take".equals(spec.trigger) ? spec.unless : null);
+        if (contact) tr.from = spec.from;
+        state(t.world).traps.put(t.key(), tr);
         save(t.world);
         recordChanged(t);
         return true;
@@ -1327,6 +1828,41 @@ public final class Affordances {
         return spring(in.actor, in.target, tr, Messages.TRAP_SPRUNG);
     }
 
+    /**
+     * Springs a {@code contact} trap on whoever just touched the target, if it minds the side they touched. Null if
+     * there's none. A creature doesn't spring one.
+     */
+    public Sprung springOnContact(Interaction in) {
+        WorldState.Trap tr = in.creature ? null : trapOn(in.target);
+        if (tr == null || !"contact".equals(tr.trigger) || !sideCounts(tr.from, false, in.side, in.again)) return null;
+        return spring(in.actor, in.target, tr, Messages.TRAP_SPRUNG);
+    }
+
+    /**
+     * Springs a {@code take} trap on whoever just took something from the target, unless its condition holds now,
+     * after the take (the pedestal still holds something: another thing was set in the idol's place). Null if
+     * there's no such trap or it held back. The take has happened: {@code blocks_use} doesn't undo it.
+     */
+    public Sprung springOnTake(String actor, Target t) {
+        WorldState.Trap tr = trapOn(t);
+        if (tr == null) {
+            WorldState.Trap other = state(t.world).traps.get(t.key());
+            if (other != null && "take".equals(other.trigger)) {
+                log.info("a trap on Take at " + t + " didn't spring: it was set on " + other.type + ", and the block taken from is " + t.type);
+            }
+            return null;
+        }
+        if (!"take".equals(tr.trigger)) return null;
+        if (tr.unless != null) {
+            Tri held = evaluate(tr.unless, actor, t, null);
+            if (held == Tri.TRUE) {
+                log.info("a trap on Take at " + t + " held back: its condition holds after the take (" + holdings(t).size() + " stacks left)");
+                return null;
+            }
+        }
+        return spring(actor, t, tr, Messages.TRAP_SPRUNG);
+    }
+
     private Sprung spring(String actor, Target t, WorldState.Trap tr, String say) {
         if (tr.once) {
             state(t.world).traps.remove(t.key());
@@ -1363,7 +1899,11 @@ public final class Affordances {
         if (!(o instanceof String)) return Outcome.Result.failed(Messages.NO_EFFECT);
         @SuppressWarnings("unchecked")
         Map<String, Object> a = c.args.get("args") instanceof Map ? (Map<String, Object>) c.args.get("args") : null;
-        TrapSpec spec = new TrapSpec((String) o, a, "use", !Boolean.FALSE.equals(c.args.get("once")), Boolean.TRUE.equals(c.args.get("blocks_use")));
+        Object on = c.args.get("on");
+        if (on != null && !"use".equals(on) && !"take".equals(on) && !"contact".equals(on)) return Outcome.Result.failed(Messages.NO_EFFECT);
+        TrapSpec spec = new TrapSpec((String) o, a, on == null ? "use" : (String) on, !Boolean.FALSE.equals(c.args.get("once")),
+            Boolean.TRUE.equals(c.args.get("blocks_use")), c.args.get("unless"));
+        if (c.args.get("from") instanceof String) spec.from = (String) c.args.get("from");
         return arm(c.target, spec) ? Outcome.Result.ok(Messages.TRAP_SET) : Outcome.Result.failed(Messages.NOT_TRAPPABLE_HERE);
     }
 
@@ -1395,7 +1935,7 @@ public final class Affordances {
             if (r.match.bound) {
                 // A binding sparkles for the players it names, or for everyone when its rule says so.
                 if (!(r.sparkle ? bindings.isBound(r.id, t, actor) : bindings.isNamedFor(r.id, t, actor))) continue;
-                if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty()) && !typeMatches(r, t.type)) continue;
+                if ((!r.match.families.isEmpty() || !r.match.ids.isEmpty() || !r.match.notFamilies.isEmpty()) && !typeMatches(r, t.type)) continue;
             } else if (!r.sparkle || !typeMatches(r, t.type)) {
                 continue;
             }
@@ -1410,13 +1950,27 @@ public final class Affordances {
     /**
      * Puts a stack into a block. Null when it went in; else why not: {@link Messages#NOT_ACCEPTED} (the item isn't in
      * {@code accepts}; an empty list takes anything) or {@link Messages#HOLDINGS_FULL} (it would hold more than
-     * {@code capacity} items: section 27 counts items, not stacks; 0 or less is no limit). What the block held before it
+     * {@code capacity} items: items are counted, not stacks; 0 or less is no limit). What the block held before it
      * changed type isn't counted: see {@link #staleHoldings}.
      */
     public String store(Target t, WorldState.Held h, List<String> accepts, int capacity) {
+        return store(t, h, accepts, capacity, null);
+    }
+
+    /**
+     * As {@link #store(Target, WorldState.Held, List, int)}, into slots when {@code slots} names any: the stack goes in
+     * the slot it names ({@link WorldState.Held#slot}), or else the first slot that takes it and has room. A block that
+     * holds things in slots remembers them, for {@link #slots(Target)}.
+     */
+    public String store(Target t, WorldState.Held h, List<String> accepts, int capacity, List<WorldState.Slot> slots) {
         if (!t.kind.isThing() || h == null || h.item == null || h.count <= 0) return Messages.NO_EFFECT;
         if (accepts != null && !accepts.isEmpty() && !itemMatches(accepts, h.item)) return Messages.NOT_ACCEPTED;
         if (h.count > room(t, capacity)) return Messages.HOLDINGS_FULL;
+        if (slots != null && !slots.isEmpty()) {
+            WorldState.Slot into = slotFor(t, h.item, h.slot, slots, h.count);
+            if (into == null) return slotFor(t, h.item, h.slot, slots, 0) == null ? Messages.NOT_ACCEPTED : Messages.HOLDINGS_FULL;
+            h = h.withSlot(into.id);
+        }
         WorldState st = state(t.world);
         WorldState.Holding hd = st.holdings.get(lockKey(t));
         if (hd != null && !hd.type.equals(t.type)) hd = null;
@@ -1424,8 +1978,52 @@ public final class Affordances {
             hd = new WorldState.Holding(t.type);
             st.holdings.put(lockKey(t), hd);
         }
+        if (slots != null && !slots.isEmpty()) {
+            hd.slots.clear();
+            hd.slots.addAll(slots);
+        }
         hd.items.add(h);
         save(t.world);
+        return null;
+    }
+
+    /**
+     * The slot a stack of {@code count} of this item goes in: the one named (if it takes the item and has room), or the
+     * first that does. Count 0 asks only whether any slot takes the item at all. Null if none.
+     */
+    public WorldState.Slot slotFor(Target t, String item, String named, List<WorldState.Slot> slots, int count) {
+        for (WorldState.Slot s : slots) {
+            if (named != null && !named.equals(s.id)) continue;
+            if (!s.accepts.isEmpty() && !itemMatches(s.accepts, item)) continue;
+            if (count > 0 && s.max > 0 && inSlot(t, s.id) + count > s.max) continue;
+            if (count > 0 && s.stacks == 1 && !onlyThis(t, s.id, item)) continue; // one kind at a time: full to anything else
+            return s;
+        }
+        return null;
+    }
+
+    /** True if the slot holds nothing, or only this item. */
+    private boolean onlyThis(Target t, String slot, String item) {
+        for (WorldState.Held x : holdings(t)) if (slot.equals(x.slot) && !item.equals(x.item)) return false;
+        return true;
+    }
+
+    /** How many items a slot holds now. */
+    public int inSlot(Target t, String slot) {
+        int n = 0;
+        for (WorldState.Held x : holdings(t)) if (slot.equals(x.slot)) n += x.count;
+        return n;
+    }
+
+    /** The slots a block holds things in (a copy), as its last store named them; empty for a plain pile or nothing held. */
+    public List<WorldState.Slot> slots(Target t) {
+        WorldState.Holding hd = state(t.world).holdings.get(lockKey(t));
+        return hd == null || !hd.type.equals(t.type) ? new ArrayList<>() : new ArrayList<>(hd.slots);
+    }
+
+    /** The first of a slot's accepts that this item matches (the family it was taken as), or null. */
+    public String matchedBy(WorldState.Slot s, String item) {
+        for (String a : s.accepts) if (itemMatches(List.of(a), item)) return a;
         return null;
     }
 
@@ -1458,15 +2056,21 @@ public final class Affordances {
     }
 
     /**
-     * As {@link #retrieve(Target, String, List)}, taking at most {@code max} items of the stack it picks (section 27:
+     * As {@link #retrieve(Target, String, List)}, taking at most {@code max} items of the stack it picks (
      * Take gives one); the rest stays where it was. 0 or less: the whole stack.
      */
     public WorldState.Held retrieve(Target t, String pick, List<String> match, int max) {
+        return retrieve(t, pick, match, max, null);
+    }
+
+    /** As above, from one slot only ({@code slot} its id; null: any). */
+    public WorldState.Held retrieve(Target t, String pick, List<String> match, int max, String slot) {
         WorldState st = state(t.world);
         WorldState.Holding hd = st.holdings.get(lockKey(t));
         if (hd == null || !hd.type.equals(t.type)) return null;
         List<Integer> fit = new ArrayList<>();
         for (int i = 0; i < hd.items.size(); i++) {
+            if (slot != null && !slot.equals(hd.items.get(i).slot)) continue;
             if (match == null || match.isEmpty() || itemMatches(match, hd.items.get(i).item)) fit.add(i);
         }
         if (fit.isEmpty()) return null;
@@ -1478,9 +2082,75 @@ public final class Affordances {
         } else {
             hd.items.remove(i);
         }
-        if (hd.items.isEmpty()) st.holdings.remove(lockKey(t));
+        if (hd.items.isEmpty() && hd.slots.isEmpty()) st.holdings.remove(lockKey(t));
         save(t.world);
         return h;
+    }
+
+    // ------------------------------------------------------------------ blocks set above a furnishing
+
+    /**
+     * Remembers a block this mod set in a cell (a mug above a table), so only it is ever taken away again. {@code on}
+     * is the furnishing as it's known ("x,y,z" of its own cell, and its type). Replaces any earlier record there.
+     */
+    public void recordPlaced(String world, int x, int y, int z, String block, String onType, String on, String stack, String by) {
+        state(world).placed.put(world + "|" + x + "," + y + "," + z, new WorldState.Placed(block, onType, on, stack, by, clock.now()));
+        save(world);
+    }
+
+    /** What this mod set in that cell, or null. */
+    public WorldState.Placed placedAt(String world, int x, int y, int z) {
+        return state(world).placed.get(world + "|" + x + "," + y + "," + z);
+    }
+
+    /** Forgets what this mod set in that cell, and gives it back; null if nothing was. */
+    public WorldState.Placed forgetPlaced(String world, int x, int y, int z) {
+        WorldState.Placed p = state(world).placed.remove(world + "|" + x + "," + y + "," + z);
+        if (p != null) save(world);
+        return p;
+    }
+
+    /** The cells ("x,y,z") holding what this mod set on the furnishing known by {@code on} ("x,y,z"), in order. */
+    public List<String> placedOn(String world, String on) {
+        List<String> out = new ArrayList<>();
+        String prefix = world + "|";
+        for (Map.Entry<String, WorldState.Placed> e : state(world).placed.entrySet()) {
+            if (e.getKey().startsWith(prefix) && on.equals(e.getValue().on)) out.add(e.getKey().substring(prefix.length()));
+        }
+        return out;
+    }
+
+    /** Every furnishing ("x,y,z" of its own cell) that holds something this mod set above it, by world; worlds without any aren't named. */
+    public Map<String, java.util.Set<String>> furnishingsSetOn() {
+        Map<String, java.util.Set<String>> out = new java.util.TreeMap<>();
+        for (WorldState st : worlds.values()) {
+            for (Map.Entry<String, WorldState.Placed> e : st.placed.entrySet()) {
+                int bar = e.getKey().indexOf('|');
+                if (bar < 0 || e.getValue().on == null) continue;
+                out.computeIfAbsent(e.getKey().substring(0, bar), k -> new java.util.TreeSet<>()).add(e.getValue().on);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Forgets every search of this block, by everyone and by each character, so it rolls as one nobody has searched.
+     * Lead rows stay found (they count per character, anywhere), and so do cooldowns, locks, traps and holdings.
+     * Returns how many searches were forgotten.
+     */
+    public int forgetSearches(Target t) {
+        WorldState st = state(t.world);
+        String mid = "|" + t.key() + "|";
+        int n = 0;
+        for (java.util.Iterator<String> it = st.depleted.keySet().iterator(); it.hasNext(); ) {
+            String k = it.next();
+            if (k.startsWith("g|") && k.contains(mid)) {
+                it.remove();
+                n++;
+            }
+        }
+        if (n > 0) save(t.world);
+        return n;
     }
 
     /** Empties the block and gives back what it held (to drop, or for content that removes its own shelf). */
@@ -1494,7 +2164,7 @@ public final class Affordances {
 
     /**
      * What the position held when it was another block (the block was replaced or changed type): taken out and given
-     * back, for the adapter to drop there (section 26: it always drops). Empty when there's nothing stale.
+     * back, for the adapter to drop there (it always drops). Empty when there's nothing stale.
      */
     public List<WorldState.Held> staleHoldings(Target t) {
         WorldState.Holding hd = state(t.world).holdings.get(lockKey(t));
@@ -1503,7 +2173,7 @@ public final class Affordances {
     }
 
     /**
-     * How many items the block holds that match (section 27 counts items): {@code item} an id pattern or {@code #family} (null: any), and every
+     * How many items the block holds that match (items, not stacks): {@code item} an id pattern or {@code #family} (null: any), and every
      * key of {@code meta} equal in the stack's metadata (numbers by value).
      */
     public int holdsCount(Target t, String item, Map<String, Object> meta) {
@@ -1547,7 +2217,7 @@ public final class Affordances {
     }
 
     /**
-     * A block seen to change without a break the adapter heard (a command, an explosion, another mod), section 31:
+     * A block seen to change without a break the adapter heard (a command, an explosion, another mod):
      * {@code was} is the block as it stood, with its facing; {@code nowType} what is there now, null or empty if
      * nothing. A binding whose selector no longer covers the new block announces BINDING_LOST, {@code environment}
      * if the block is gone and {@code type_changed} if another stands there; one that still covers it (an {@code at}
@@ -1584,6 +2254,8 @@ public final class Affordances {
         final Map<String, String> keptAs = new java.util.HashMap<>();
         /** What a bind found wrong without refusing it, by handle. */
         final Map<String, String> notes = new java.util.HashMap<>();
+        /** The same as codes ({@link Bindings#notes}), each once. */
+        final Map<String, java.util.Set<String>> noteCodes = new java.util.HashMap<>();
         long next = 1;
         /**
          * This run's mark in every handle ({@code b3_mk2x9q}): handles never repeat across restarts, so a rule written on
@@ -1610,6 +2282,7 @@ public final class Affordances {
             if (r == null) throw new IllegalArgumentException("no rule " + ruleId + " is loaded");
             if (!r.match.bound) throw new IllegalArgumentException("rule " + ruleId + " isn't a bound rule (\"target\": \"bound\")");
             if (selector == null || policy == null) throw new IllegalArgumentException("a binding needs a selector and a loss policy");
+            selector = rebase(selector);
             String h = handle();
             next++;
             Binding b = new Binding(h, ruleId, selector, policy, audience, null, notPlacedAfter == null ? clock.now() : notPlacedAfter, by);
@@ -1617,6 +2290,13 @@ public final class Affordances {
             noteOn(h, selector);
             announce(b, r, customaffordances.core.events.BindingEvent.Type.BOUND, null);
             return h;
+        }
+
+        /** A selector on one block's exact cell, moved to the cell the block is known by (a door's lower half). */
+        private Selector rebase(Selector s) {
+            Target t = s.atBlock(s.ids.size() == 1 ? s.ids.get(0) : "");
+            Target base = t == null ? null : places.base(t);
+            return base == null ? s : s.withAt(base.key());
         }
 
         public String bindRule(Map<String, Object> written, Selector selector, LossPolicy policy, java.util.Collection<String> audience) {
@@ -1627,6 +2307,7 @@ public final class Affordances {
             Long notPlacedAfter, String by) {
             if (written == null) throw new IllegalArgumentException("no rule given");
             if (selector == null || policy == null) throw new IllegalArgumentException("a binding needs a selector and a loss policy");
+            selector = rebase(selector);
             String h = handle();
             // An inline rule takes its binding's id, so it can't be matched any other way.
             String id = "Hledjolf:CustomAffordances/inline_" + h;
@@ -1636,9 +2317,9 @@ public final class Affordances {
             boolean quiet = Boolean.TRUE.equals(w.remove(QUIET));
             Object keep = w.remove(KEEP_COUNTS_AS);
             if (keep != null && !(keep instanceof String)) throw new IllegalArgumentException(KEEP_COUNTS_AS + " is a string, got " + keep);
-            // Section 31: a rule written on the spot may carry its binding's not_placed_after; the argument wins.
+            // A rule written on the spot may carry its binding's not_placed_after; the argument wins.
             Object npa = w.remove(NOT_PLACED_AFTER);
-            // Section 32: its tries count under the id it was written with, else its text, so they outlast the handle.
+            // Its tries count under the id it was written with, else its text, so they outlast the handle.
             String triesAs = writtenId instanceof String && !((String) writtenId).isEmpty() ? (String) writtenId
                 : "text:" + Long.toHexString(Text.fnv1a(customaffordances.core.json.Json.write(w)));
             if (npa != null && !(npa instanceof Number)) throw new IllegalArgumentException("not_placed_after is a time in milliseconds, got " + npa);
@@ -1647,6 +2328,9 @@ public final class Affordances {
             if (r == null) throw new IllegalArgumentException("the rule doesn't load: " + issues);
             for (String f : r.match.families) {
                 if (!families.containsKey(f)) throw new IllegalArgumentException("the rule names the family \"" + f + "\", which no families file defines");
+            }
+            for (String f : r.match.notFamilies) {
+                if (!families.containsKey(f)) throw new IllegalArgumentException("the rule names the family \"" + f + "\" in not_families, which no families file defines");
             }
             for (String held : r.match.held) {
                 if (held.startsWith("#") && !itemFamilies.containsKey(held.substring(1)))
@@ -1664,12 +2348,12 @@ public final class Affordances {
         }
 
         /**
-         * What a bind found wrong without refusing it: a named place nothing answers for, and types with a
-         * use of their own, where a bound verb isn't offered in 1.0.0. The binding stands; the note says so.
+         * What a bind should know: a named place nothing answers for (a warning), and types with a use of their own,
+         * where the verb is offered on the third slot (Ctrl+F) instead of the one its rule names.
          */
         private void noteOn(String h, Selector selector) {
             if (selector.within != null && !places.answers(selector.within)) {
-                addNote(h, "nothing answers for the place \"" + selector.within + "\", so this binding matches no block;"
+                addNote(h, NOTE_PLACE_UNANSWERED, "nothing answers for the place \"" + selector.within + "\", so this binding matches no block;"
                     + " give an area (world, centre, radius) instead");
             }
             if (selector.ids.isEmpty() && selector.families.isEmpty()) return; // by position alone: said at the first press
@@ -1686,32 +2370,43 @@ public final class Affordances {
                 }
                 own.add(type);
             }
-            if (!own.isEmpty()) addNote(h, nativeUseNote(own));
+            if (!own.isEmpty()) addNote(h, NOTE_NATIVE_USE, nativeUseNote(own), false);
         }
 
         private String nativeUseNote(List<String> types) {
             String names = types.size() <= 3 ? String.join(", ", types) : String.join(", ", types.subList(0, 3)) + " and " + (types.size() - 3) + " more";
-            return "a bound verb isn't offered on a block with a use of its own in this version (" + names
-                + "), so this binding won't answer there; on blocks without one (a bookshelf, a barrel, a sign) it works";
+            return "on a block with a use of its own (" + names + ") this verb is offered on Ctrl+F (crouch and press F), and plain F"
+                + " stays the block's own (it opens); a quest's text should say so";
         }
 
-        private void addNote(String h, String n) {
+        private void addNote(String h, String code, String n) {
+            addNote(h, code, n, true);
+        }
+
+        private void addNote(String h, String code, String n, boolean warn) {
+            noteCodes.computeIfAbsent(h, k -> new java.util.LinkedHashSet<>()).add(code);
             notes.merge(h, n, (a, b) -> a + "; " + b);
-            log.warn("binding " + h + ": " + n);
+            if (warn) log.warn("binding " + h + ": " + n);
+            else log.info("binding " + h + ": " + n);
         }
 
-        /** A binding that covers a block with a use of its own: it doesn't count there, and says so once. */
-        private boolean refusedAt(Binding b, Target t) {
-            if (!places.nativeUse(t)) return false;
+        /** A binding by position alone that covers a block with a use of its own: says once that its verb is on Ctrl+F there. */
+        private void noteNativeAt(Binding b, Target t) {
+            if (b.selector.at == null || !places.nativeUse(t)) return;
             String n = nativeUseNote(List.of(t.type));
             String had = notes.get(b.handle);
-            if (had == null || !had.contains(n)) addNote(b.handle, n);
-            return true;
+            if (had == null || !had.contains(n)) addNote(b.handle, NOTE_NATIVE_USE, n, false);
         }
 
         @Override
         public String note(String handle) {
             return notes.get(handle);
+        }
+
+        @Override
+        public List<String> notes(String handle) {
+            java.util.Set<String> codes = noteCodes.get(handle);
+            return codes == null ? List.of() : new ArrayList<>(codes);
         }
 
         private Binding find(String handle) {
@@ -1752,6 +2447,7 @@ public final class Affordances {
             String triesAs = b.inline != null ? inlineKeys.getOrDefault(handle, b.ruleId) : b.ruleId;
             inlineKeys.remove(handle);
             notes.remove(handle);
+            noteCodes.remove(handle);
             clearTries(b, triesAs); // a release ends the tries; a restart and a re-bind don't
             // A rule written on the spot ends with its binding, and so do its counts, unless they're kept under a key of their own.
             if (b.inline != null) forget(b.ruleId);
@@ -1774,8 +2470,14 @@ public final class Affordances {
         }
 
         boolean isBound(String ruleId, Target t, String actor) {
-            for (Binding b : list) if (b.ruleId.equals(ruleId) && b.isFor(actor) && b.covers(t, families, places) && !refusedAt(b, t)) return true;
-            return false;
+            boolean any = false;
+            for (Binding b : list) {
+                if (b.ruleId.equals(ruleId) && b.isFor(actor) && b.covers(t, families, places)) {
+                    noteNativeAt(b, t); // each binding by position says so once, even beside another
+                    any = true;
+                }
+            }
+            return any;
         }
 
         boolean isProtected(Target t) {
@@ -1794,12 +2496,12 @@ public final class Affordances {
 
     /**
      * A key a rule written on the spot may carry, true, to bind without announcing (an inscription isn't a binding in
-     * section 29's sense). Not part of the rule format: it's dropped before the rule loads.
+     * the sense other mods hear about). Not part of the rule format: it's dropped before the rule loads.
      */
     public static final String QUIET = "_quiet";
     /**
      * A key a rule written on the spot may carry, a string: its depletion and cooldowns count under it instead of its
-     * binding's id, so they outlast a restart that binds it again with a new handle (bindings by hand; section 36).
+     * binding's id, so they outlast a restart that binds it again with a new handle (bindings by hand).
      * A release keeps them; {@link #forgetCountsKeptAs} drops them. Dropped before the rule loads.
      */
     public static final String KEEP_COUNTS_AS = "_keep_counts_as";
@@ -1833,6 +2535,11 @@ public final class Affordances {
                 log.warn("binding listener threw on " + e.type + ": " + ex);
             }
         }
+    }
+
+    /** Drops what's in memory of a world, so the next look reads it from storage: another world has its name now. Every change was saved when it was made. */
+    public void forgetWorld(String world) {
+        worlds.remove(world);
     }
 
     private WorldState state(String world) {

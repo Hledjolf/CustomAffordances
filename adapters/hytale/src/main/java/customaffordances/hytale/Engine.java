@@ -46,6 +46,13 @@ final class Engine {
         }
     }
 
+    /** Runs with the core's lock held, whether or not there's a core yet: for the adapter's records that go with the core's. */
+    static void locked(Runnable r) {
+        synchronized (LOCK) {
+            r.run();
+        }
+    }
+
     static void run(Consumer<Affordances> f) {
         call(a -> {
             f.accept(a);
@@ -64,6 +71,7 @@ final class Engine {
         List<RuleLoader.Source> handed = ContentLink.handed();
         sources.addAll(jarSources(handed == null, log));
         if (handed != null) sources.addAll(handed);
+        if (ports().settings.demoRulesOn()) sources.addAll(showcaseSources(log));
         Path dir = dataDir.resolve("rules");
         try {
             Files.createDirectories(dir);
@@ -109,6 +117,16 @@ final class Engine {
             else sources.add(new RuleLoader.Source("jar:" + name, text, LootLists.JAR_PACK)); // the core's verb table
         }
         return sources;
+    }
+
+    /** The showcase's rules ({@code rules/showcase.json}): for test worlds, read only while the demonstration rules are on. */
+    static List<RuleLoader.Source> showcaseSources(Consumer<String> log) {
+        String text = jarText("rules/showcase.json");
+        if (text == null) {
+            log.accept("missing from the jar: rules/showcase.json");
+            return List.of();
+        }
+        return List.of(RuleLoader.Source.ofMod(RuleLoader.OWN_MOD, "showcase.json", text));
     }
 
     static List<String> jarList(String resource) {

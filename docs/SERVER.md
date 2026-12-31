@@ -1,6 +1,6 @@
 # CustomAffordances for server operators (Hytale)
 
-For CustomAffordances 1.0.0. Draft until 1.0.0 is released.
+For CustomAffordances 1.1.0.
 
 Writing your own rules, families or drop lists: the format is in [`FORMAT.md`](FORMAT.md). The Java API is in [`API.md`](API.md).
 
@@ -10,17 +10,18 @@ Writing your own rules, families or drop lists: the format is in [`FORMAT.md`](F
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `locks_on_player_made` | `false` | Locks may go on chests and doors that players placed. Off by default, because locking a shared chest is griefing |
+| `locks_on_player_made` | `false` | Anyone may lock chests and doors that players placed. Off by default, because locking a shared chest is griefing. From 1.1.0 a player may always lock what they placed themselves; the mod keeps who placed a block only for blocks in the `lockable` family. A block placed before 1.1.0 has no placer |
 | `traps_on_player_made` | `false` | The same, for traps |
 | `pick_player_locks` | `false` | Locks that players put on can be picked |
 | `unrecorded_is_world` | `"auto"` | Counts a block the mod never saw placed as world-generated. `"auto"` is true in a world the mod has been in since that world's first start |
 | `cues` | `true` | Shows the particles and sounds at a block when a hold starts and when a verb completes, to the acting player only |
-| `easy_mode_sparkles` | `false` | Blocks a quest or an operator pointed a player at sparkle, for that player only: a binding whose audience names them, or a rule that says `"sparkle": true`. Within 12 blocks. **Saved, but not drawn in 1.0.0** (1.1) |
+| `easy_mode_sparkles` | `false` | Blocks a quest or an operator pointed a player at sparkle, for that player only: a binding whose audience names them, or a rule that says `"sparkle": true`. Within 12 blocks: pale blue-white motes, and small stars on chests and doors. Drawn from 1.1.0 (1.0.0 saved the switch and drew nothing) |
 | `sparkle_seconds` | `5` | Seconds between two wafts of sparkles on one block (each waft lasts a little longer, so the motes never stop) |
 | `placed_blocks_hold_finds` | `false` | Blocks players placed give general finds and lore too. Off, a shelf or crate a player placed says "Nothing here but what you brought." (it still holds what's put in it). For test worlds |
 | `demo_rules` | `"auto"` | The demonstration rules, which `/affordances bind` takes by a short name (`/affordances demos` lists them). `"auto"`: on in dev builds, off in releases |
 | `refuse_until_ready` | `true` | At start-up, players who connect are told the server is still starting, until the mod is ready (30 seconds at most) |
 | `restart_resets_searches` | `false` | Restarting the server resets once-per-player searches: everyone can search, browse or examine again what they already had. Depletion for everyone, cooldowns and locks stay. Takes effect at the next start |
+| `furniture_answers_early` | `false` | Experimental, from 1.1.0. Off: a block type that gets its first verb while people play waits until nobody is on. On: every piece of furniture and decoration that does nothing by itself answers F from the start with an empty prompt, so such a verb works at once, as a tap; its prompt and its hold still wait. Takes a restart |
 | `listen_hears_players` | `false` | Listening at a door hears other players on the far side too, not only creatures. Never the one listening |
 
 ## Commands
@@ -34,9 +35,9 @@ Writing your own rules, families or drop lists: the format is in [`FORMAT.md`](F
 | `allow-built locks\|traps on\|off` | Sets `locks_on_player_made` or `traps_on_player_made` |
 | `allow-pick player-locks on\|off` | Sets `pick_player_locks` |
 | `sparkles on\|off` | Sets `easy_mode_sparkles` |
-| `bind <rule> [for] [<player>...]` | Binds a rule to the block you're looking at, for everyone or for the players named; `me` is you, and `near` is every player within 16 blocks of the block (you included, if you're that close). Aiming looks past grass and low plants. Binding the same rule on the same block again replaces it. The rule is a bound rule's id, or its short name (the part after the last `/`) when only one rule has it, or a demonstration rule's name (`/affordances bind demo_search me`), or a rule written on the spot as JSON. The game's command line refuses square brackets inside JSON, so give one value where a list goes: `"held":"Plant_Flower_*"`, `"when":{...}`, `"outcomes":{...}`. On a chest, a door or another block that opens by itself, 1.0.0 binds but says the verb isn't offered there (1.1) |
+| `bind <rule> [for] [<player>...]` | Binds a rule to the block you're looking at, for everyone or for the players named; `me` is you, and `near` is every player within 16 blocks of the block (you included, if you're that close). Aiming looks past grass and low plants. Binding the same rule on the same block again replaces it. On a block two cells tall (a door), either half binds the whole block. The rule is a bound rule's id, or its short name (the part after the last `/`) when only one rule has it, or a demonstration rule's name (`/affordances bind demo_search me`), or a rule written on the spot as JSON. The game's command line refuses square brackets inside JSON, so give one value where a list goes: `"held":"Plant_Flower_*"`, `"when":{...}`, `"outcomes":{...}`. On a chest, a door or another block that opens by itself, the verb is on Ctrl+F (crouch and press F), and F still opens it; the answer says so. In 1.0.0 it wasn't offered there |
 | `demos` | Lists the demonstration rules (dev builds, or with `demo_rules` on) |
-| `inscribe <text>` | Writes words on the block you're looking at, for everyone: holding F reads them, again and again. Saved like a binding by hand. With no text, takes the words off that block. Not on a chest or door in 1.0.0, as `bind` |
+| `inscribe <text>` | Writes words on the block you're looking at, for everyone: holding F reads them, again and again. Saved like a binding by hand. With no text, takes the words off that block. On a chest or door they're read with Ctrl+F (crouch and press F), since F opens it, as `bind` |
 | `placed-finds on\|off` | Sets `placed_blocks_hold_finds` |
 | `unbind` | Removes the bindings from the block you're looking at |
 | `bindings` | Lists the bindings made by hand |
@@ -61,7 +62,7 @@ Where CommandDeck's bonus engine is (1.4.1 or later), a character can be better 
 
 A bookshelf holds books, scrolls, maps and lore notes, up to 200 stacks: a player holds one and presses F to shelve it, or Alt+F to shelve the whole stack, and Alt+F with anything else in hand takes the newest back. Browsing a shelf sometimes turns up one of its books. What's shelved is saved with the world, whole (a book from KnowItAll keeps which book it is).
 
-- **Anyone may take what anyone shelved.** A locked shelf is private.
+- **Anyone may take what anyone shelved.** A locked shelf is private: nobody stores, takes or swaps there without the key. Breaking it still drops what it holds.
 - **Breaking a shelf drops what it holds** where it stood.
 - **Removing the mod** leaves shelved books in its save data, where nobody can reach them until the mod comes back. Take them off first if they matter.
 

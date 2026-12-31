@@ -58,14 +58,22 @@ public final class Ports {
 
         /**
          * True if the target's type answers the interact key with a use of its own (Hytale: a chest, a door, a bench).
-         * A bound verb isn't offered there in 1.0.0: the binding stands, answers nothing on
-         * such a block, and its {@code note} says why. By default, no type does.
+         * A bound verb there is offered in the third slot (Ctrl+F), whatever slot its rule names, so the first stays
+         * the block's own; the binding's {@code note} says so. By default, no type does.
          */
         default boolean nativeUse(Target target) {
             return false;
         }
 
-        /** Every type {@link #nativeUse} is true for, so a bind can say at once which of its types won't answer. */
+        /**
+         * The cell a block that fills several cells is known by (Hytale: a door's lower half, where every press on it
+         * lands). A binding made on another of its cells is moved there, so a press finds it. By default, the target itself.
+         */
+        default Target base(Target target) {
+            return target;
+        }
+
+        /** Every type {@link #nativeUse} is true for, so a bind can say at once which of its types answer on Ctrl+F. */
         default java.util.Set<String> nativeUseTypes() {
             return java.util.Set.of();
         }
@@ -89,6 +97,11 @@ public final class Ports {
          */
         default long placedAt(Target target) {
             return worldGenerated(target) == Tri.FALSE ? 0 : NOT_PLACED;
+        }
+
+        /** Who placed it (a player's id), where the adapter keeps that: only for things a lock may go on. Null when it doesn't know. */
+        default String placedBy(Target target) {
+            return null;
         }
 
         Places NONE = new Places() {
@@ -130,7 +143,7 @@ public final class Ports {
     }
 
     /**
-     * Creatures near a target (section 15, Listen): how many creatures other than players are within
+     * Creatures near a target (Listen): how many creatures other than players are within
      * {@code radius} of it, or -1 if the game can't tell (the condition then answers "can't tell").
      */
     public interface Creatures {

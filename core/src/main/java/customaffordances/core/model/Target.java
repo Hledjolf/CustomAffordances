@@ -35,8 +35,29 @@ public final class Target {
     public final String id;
     /** Where it is, as the adapter names it: "x,y,z" for blocks, a room id for objects. May be null. */
     public final String place;
+    /**
+     * The state the thing is in, as the game names it ("Open" for an opened coffin), or null for its plain state or
+     * when the adapter doesn't say. Not part of its identity: an opened coffin is the same coffin.
+     */
+    public final String state;
+    /**
+     * True when the press aimed at a cell above the block's lowest layer (a statue's figure, not its plinth). False for
+     * the lowest layer, and whenever the adapter can't say. Not part of its identity: everything else goes by the base.
+     */
+    public final boolean upper;
+    /**
+     * For a block of several cells: the cell pressed or asked for, as {x, y, z}, when it isn't the base; else null.
+     * Not part of its identity: only what is set on a furnishing goes by it (a mug on each cell of a table).
+     */
+    public final int[] cell;
 
     private Target(Kind kind, String world, int x, int y, int z, String type, int facing, String id, String place) {
+        this(kind, world, x, y, z, type, facing, id, place, null, false, null);
+    }
+
+    private Target(Kind kind, String world, int x, int y, int z, String type, int facing, String id, String place, String state, boolean upper, int[] cell) {
+        this.upper = upper;
+        this.cell = cell;
         this.kind = kind;
         this.world = world;
         this.x = x;
@@ -46,6 +67,7 @@ public final class Target {
         this.facing = facing;
         this.id = id;
         this.place = place;
+        this.state = state;
     }
 
     public static Target block(String world, int x, int y, int z, String type, int facing) {
@@ -85,11 +107,37 @@ public final class Target {
 
     /** The same target with another type (after a swap, say). */
     public Target withType(String newType) {
-        return new Target(kind, world, x, y, z, newType, facing, id, place);
+        return new Target(kind, world, x, y, z, newType, facing, id, place, state, upper, cell);
     }
+
+    /** The same target in a state ("Open"); null or "default" is its plain state. */
+    public Target withState(String newState) {
+        return new Target(kind, world, x, y, z, type, facing, id, place, newState == null || newState.equals(DEFAULT_STATE) ? null : newState, upper, cell);
+    }
+
+    /** The same target, pressed on a cell above its lowest layer ({@code true}) or in it. */
+    public Target withUpper(boolean aimedUpper) {
+        return aimedUpper == upper ? this : new Target(kind, world, x, y, z, type, facing, id, place, state, aimedUpper, cell);
+    }
+
+    /** The same block, pressed or asked for at this cell of it; the base itself (or a target that isn't a block) keeps none. */
+    public Target withCell(int cx, int cy, int cz) {
+        if (kind != Kind.BLOCK || (cx == x && cy == y && cz == z)) return cell == null ? this : new Target(kind, world, x, y, z, type, facing, id, place, state, upper, null);
+        return new Target(kind, world, x, y, z, type, facing, id, place, state, upper, new int[] {cx, cy, cz});
+    }
+
+    /** The cell pressed or asked for: {@link #cell}, or the base. */
+    public int[] cellOrBase() {
+        return cell != null ? cell.clone() : new int[] {x, y, z};
+    }
+
+    /** The name a game may give a thing's plain state. */
+    public static final String DEFAULT_STATE = "default";
 
     @Override
     public String toString() {
+        if (upper) return withUpper(false) + "^";
+        if (state != null) return withState(null) + "[" + state + "]";
         return kind == Kind.BLOCK ? type + "@" + world + ":" + position()
             : type + (kind == Kind.OBJECT ? "#" : "@") + id + "@" + world + (place == null ? "" : ":" + place);
     }

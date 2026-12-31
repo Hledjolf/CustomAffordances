@@ -1,6 +1,6 @@
 # CustomAffordances API (Hytale)
 
-API version **1.0** (`CustomAffordancesApi.API_VERSION`), for CustomAffordances 1.0.0. Draft until 1.0.0 is released.
+API version **1.1** (`CustomAffordancesApi.API_VERSION`), for CustomAffordances 1.1.0. What 1.1 added says "from 1.1.0", with the capability to check for.
 
 Other mods call `customaffordances.hytale.api.CustomAffordancesApi`. CustomAffordances never calls them back by name. They register here when they start, and whatever a mod registers drops out quietly if that mod isn't installed.
 
@@ -38,11 +38,37 @@ Gate on a capability rather than on a version when you can. The names, and what 
 | `losses_seen` | `BINDING_LOST` reports every loss the game lets this mod see, with the block's facing (below) |
 | `tries` | the row condition `customaffordances.tries`, `tries(actor, rule, by)`, and the same condition in CommandDeck's library: see "Odds that change with each try" |
 | `within_area` | `Selector.describe` takes an area (a world, a centre block and a radius), and `note(handle)` says when a binding's named place has nothing answering for it: see "Binding a rule to one block" |
+| `forget_searches` | `forgetSearches(target)`: a block counts as never searched, and not as placed by a player (from 1.1.0), for operators' tools and test fixtures: see "A fresh block" |
+| `match_state` | a rule's `match` may name a block's state (from 1.1.0): see the rule format |
+| `slots` | `store` and `retrieve` take slots, `holdingsBySlot` reads them, and `customaffordances.holdings_changed` goes out on the bus (from 1.1.0): see "Holdings" |
+| `slot_stacks` | a slot's `"stacks": 1` (from 1.1.0) |
+| `store_trade` | a store row's `"full": "trade"`, one `holdings_changed` with reason `swap` (from 1.1.0) |
+| `set_above` | the `set_above` and `clear_above` outcomes; `clearAbove(target)` (from 1.1.0) |
+| `clear_hand_bindings` | `clearHandBindings(target)`: ends the bindings an operator made by hand on a block (from 1.1.0), for a place's reset |
+| `note_codes` | `notes(handle)`: what a bind found, as codes (from 1.1.0) |
+| `started` | `started()`: true once this mod has finished starting (from 1.1.0) |
+| `answer_at_start` | `answerAtStart(blockTypes)`: from your plugin's setup, these types answer F from this mod's first overlay, for rules you'll bind once it has started (from 1.1.0) |
+| `trap_on_take` | a trap with `"on": "take"` and `unless`; `armOnTake(target, outcome, args, once, unless)` (from 1.1.0) |
+| `use_show` | `useAsCreature(..., show)`: a use done for show (from 1.1.0): see "A creature as the actor" |
+| `cooldown_per_block` | a rule's `"cooldown_per": "block"` (from 1.1.0) |
+| `actor_creature` | `useAsCreature`: a creature uses a block, at once (from 1.1.0): see "A creature as the actor" |
+| `secured_query` | `guarded`: is a block locked, secured, trapped (from 1.1.0): see "A creature as the actor" |
+| `boxes` | a rules file's `boxes`: blocks that open once, may let something out, and leave something to search; conditions `customaffordances.share` and `spent` with a list (from 1.1.0): see the rule format |
+| `swap` | the outcome `Hledjolf:CustomAffordances/swap`: worn armor traded with a stand's (from 1.1.0): see "Holdings" |
+| `match_cell` | a rule's `match` may say `"cell": "base"` or `"upper"`, and `selector.withCell` limits a binding the same way (from 1.1.0): see the rule format |
+| `each` | the outcome `Hledjolf:CustomAffordances/each`, several outcomes in one row (from 1.1.0): see the rule format |
+| `contact` | rules and traps that answer a touch (from 1.1.0): `trigger: "contact"` in the rule format, `armOnContact(target, outcome, args, once, from)` |
+| `change_block` | the outcome `Hledjolf:CustomAffordances/change_block` (from 1.1.0): see the rule format |
+| `given_items` | `completed` lists every stack the character got in `items` (from 1.1.0): see "Events" |
+| `stored` | `completed` and `CreatureUse` say `stored`, apart from `gave`; `Outcome.Result.moved` (from 1.1.0): see "Events" |
+| `owner_locks` | a player may lock what they placed, where the block is `lockable` (from 1.1.0) |
+| `spent` | the condition `customaffordances.spent`, a rule used up at this block (from 1.1.0): see the rule format |
+| `bind_native_use` | a bound verb on a block with a use of its own (a chest, a door) is offered on Ctrl+F there (from 1.1.0): see "Binding a rule to one block" |
 | `bonuses` | a row's `bonus` asks CommandDeck's bonus engine (CommandDeck 1.4.1 or later): see "Bonuses on a row's odds" |
 | `content_loader` | packs came through CommandDeck's content loader (CommandDeck 1.4.2 or later): any mod's jar may carry `sidecars/customaffordances.rules/` |
 | `bus_events` | the lifecycle events also go out on CommandDeck's event bus (CommandDeck 1.4.0 or later is installed) |
 
-Planned for 1.1: `bind_native_use` (a bound verb on a chest or door), `contact` (walking into or onto a block, and traps sprung that way), `transform`, `apply`. A rule that asks for one of the last three is refused at load, naming 1.1.
+A rule that asks for `transform` or `apply` is refused at load: an ordinary offer with the outcome `change_block` does what they were meant for.
 
 ## Binding a rule to one block
 
@@ -62,7 +88,7 @@ List<Map<String, Object>> verbs();
 - **`inscribe`** is a short way to words on one block: a bound rule that reads (`read`, a 1-second hold where this mod's prompt is the block's), says `textOrKey` and gives nothing else. A rule with no outcomes is never used up and has no wait, so it's read again and again. It stands alone, so a sign's own reading waits while it applies. Audience `null` is everyone, a sign; a quest's players make it writing only they can read. Text of several lines (joined by `
 `) is shown line by line. It ends when the block is broken. To have it add to Field Notes, write the rule yourself with `bindRule` and one row naming KnowItAll's outcome.
 - **A rule's `message` may be a list** of one-line strings: they're shown one by one, each a translation key or text.
-- **Not on a block with its own F** (a chest, a door, a bench, a coffin): in 1.0.0 a bound verb isn't offered there. The bind still gives you a handle, and the binding stands, but it answers nothing on such a block. `note(handle)` says why and names the types, and the server log has a warning. A binding by description that takes in both kinds (every `Furniture_Village_*`) works on the rest. A binding by position alone says so at the first press there. Capability `bind_native_use` is absent until this works (1.1). This mod's own locks, keys, picking, traps and Listen on chests and doors are rules, not bindings, and work as before.
+- **On a block with its own F** (a chest, a door, a bench, a coffin), a bound verb is offered on **Ctrl+F** (crouch and press F), whatever slot its rule names (capability `bind_native_use`, from 1.1.0; in 1.0.0 it wasn't offered there at all). Plain F stays the block's own: F opens the chest, Ctrl+F searches it. It's a tap, with no hold, and no prompt shows for it, so a quest's text should say "crouch and press F". `note(handle)` says so and names the types, and the server log has the same line. A binding by description that takes in both kinds (every `Furniture_Village_*`) answers on its own slot on the rest. A binding by position alone says so at the first press there. On a door, a binding outranks Listen on Ctrl+F for its audience, by the usual priorities; once a character has spent it, Ctrl+F is Listen again for them. A bound key (a rule written as `unlock`) works the same way: Ctrl+F with it in hand unlocks, and plain F stays locked. Inscriptions on chests and doors are read with Ctrl+F.
 - **In a rule written on the spot,** `"not_placed_after": <milliseconds>` does the same as the argument; the argument wins when both are given. Anything but a number refuses the bind. For "any block there counts" (a quest that has the player place the block after binding), pass `Long.MAX_VALUE`.
 - **`by` and `notPlacedAfter`** (capability `not_placed_after`): `by` is who binds, a player's UUID or your mod's name, announced with `bound`. `notPlacedAfter` is a time in milliseconds since the epoch: a block a player placed after it doesn't match the binding, so a player sent to "search a bookshelf in the library" can't put one up and search that. Pass your quest's start time, and the same time again when you bind afresh after a restart. `null` is the moment of the call. It counts for a binding by description, and for one on a single block if that block is replaced by a new one. A block placed before this mod kept times counts as placed long ago.
 - **A binding on a block a player placed gives everything its rule gives,** an item, lore or a line: a player-built library can be a quest's destination. Only general finds are kept from placed blocks (below).
@@ -86,13 +112,17 @@ boolean removeFromAudience(String handle, String actor);           // leaving is
 | --- | --- |
 | `Selector.at(String world, int x, int y, int z)`, `Selector.at(Target)` | one block, any type there |
 | `Selector.atType(Target)` | one block, while it's still that type |
+| `selector.withCell("base")` | only on a tall block's lowest layer (`"upper"`: above it; `"any"` or null: the whole block). An inscription on a statue's plinth, from 1.1.0, capability `match_cell` |
+
+A selector on one block names the whole block, whichever of its cells you give: a door's top half is moved to its bottom half, where the game reports every press on it. The move is made when you bind on the world's thread; bound from elsewhere, the binding stays where you put it and a press on the block's bottom half still finds it.
 | `Selector.anchor(String name)` | a named place mark |
 | `Selector.describe(List<String> families, List<String> ids)` | any block matching, anywhere |
 | `Selector.describe(List<String> families, List<String> ids, Selector.Area area)` | any block matching, inside an area (capability `within_area`) |
 | `Selector.describe(List<String> families, List<String> ids, String within)` | any block matching, inside a named place. **Nothing answers for named places on Hytale yet,** so such a binding matches no block; `note(handle)` says so. Use an area |
 
 - **An area** is `new Selector.Area(world, x, y, z, radius)`: a block is inside when its centre is within `radius` blocks of the centre of the block at `x, y, z`, measured straight (a sphere). "Any shelf in this library" is `describe(List.of("bookshelf"), List.of(), new Selector.Area(world, cx, cy, cz, 12))`. It costs one distance check per press, so there's no cap on the radius. It gets no sparkles and no loss reports, since it names no blocks.
-- **`String note(String handle)`** (in `CustomAffordancesApi`) is what a bind found wrong without refusing it: null when all's well. That's a named place nothing answers for, and types with a use of their own, where a bound verb isn't offered in 1.0.0 (above). The same line goes to the server log.
+- **`String note(String handle)`** (in `CustomAffordancesApi`) is what a bind found wrong without refusing it: null when all's well. That's a named place nothing answers for, and types with a use of their own, where the verb is on Ctrl+F (above). The same line goes to the server log.
+- **`List<String> notes(String handle)`** (capability `note_codes`, from 1.1.0) is the same as codes a program can read: `native_use_third_slot` (a block with a use of its own, so the verb is on Ctrl+F) and `place_unanswered` (a named place nothing answers for). Empty when all's well. Skip a code you don't know: later versions may add more.
 - **Passing `null` for `within`** needs a cast now that `describe` has two three-argument forms; or use the two-argument form.
 
 **Loss policies** (`Bindings.LossPolicy`), for when a bound block is destroyed:
@@ -117,6 +147,7 @@ Every interaction announces `STARTED`, then `INTERRUPTED` or `COMPLETED`. A lost
 | --- | --- | --- | --- | --- |
 | `type` | yes | yes | yes | yes |
 | `actor` (player UUID) | yes | yes | yes | the player, or null for the environment |
+| `creature` (`actorKind()`: `player` or `creature`; on the bus `actor_kind`) | yes | yes | yes | false |
 | `target` (`world`, `x`, `y`, `z`, `type`) | yes | yes | yes | yes |
 | `ruleId` | the leading rule | the leading rule | the rule rolled | the bound rule |
 | `verb` (as it counts), `verbWritten`, `label` | yes | yes | yes | null |
@@ -129,7 +160,7 @@ Every interaction announces `STARTED`, then `INTERRUPTED` or `COMPLETED`. A lost
 
 A `COMPLETED` whose outcome is `store` or `retrieve` also carries `item`: `{"id", "count", "meta"}`, the stack's metadata as plain data.
 
-Every `COMPLETED` carries `gave`: `true` when the character got something (an item, lore, an effect, a line of its own, an inscription's words), `false` when the row was `none` or `consume_held`, the outcome answered `nothing()` or failed, or nothing could be given (spent, empty, a placed block). A reaction can then differ for an empty shelf and a full one, after the fact.
+Every `COMPLETED` carries `gave`: `true` when the character got something (an item, lore, an effect, a line of its own, an inscription's words), `false` when the row was `none` or `consume_held`, the outcome answered `nothing()` or failed, or nothing could be given (spent, empty, a placed block). A reaction can then differ for an empty shelf and a full one, after the fact. **From 1.1.0, a use that only puts something in the block (`store`, `set_above`) has `gave: false` and `stored: true`;** a trade or a swap that hands something back has both. In 1.0.0 a store said `gave: true` and there was no `stored`: match on `stored` for "the player put something in".
 
 So a quest objective listens for `COMPLETED` with its own `binding` handle, and for `BINDING_LOST` with that handle to apply its own fallback.
 
@@ -170,10 +201,10 @@ The payload is the fields above in snake case, with nulls left out:
   "rule": "Hledjolf:CustomAffordances/browse", "verb": "read", "verb_written": "browse", "label": "Browse",
   "binding": "b3_mk2x9q", "outcome": "Hledjolf:CustomAffordances/retrieve",
   "item": { "id": "KnowItAll_Book", "count": 1, "meta": { "KnowItAllBook": "book:Hledjolf:KnowItAll/field_guide" } },
-  "gave": true, "time": 1764671234567 }
+  "gave": true, "stored": false, "time": 1764671234567 }
 ```
 
-`hold_seconds` is on `started` only; `gave` on `completed` only; `reason` on `interrupted` and `binding_lost`; `policy` on `binding_lost`. As the bus says of every event: it's delivered at the end of the tick, after the press is done, and a subscriber that wasn't listening missed it.
+`item` is what was stored or taken, and from 1.1.0 also what a drop list gave (the first thing, when it gave several). `items`, from 1.1.0 (capability `given_items`), lists every stack the character got, each `{id, count}` and perhaps `meta` and `slot`: everything a drop list gave, the piece a trade handed back, each piece of armor a swap returned. It's left out when the use gave no items. When a use only stored something, `item` is what went in and there's no `items`; in a trade, `item` is what went in and `items` what came back. `hold_seconds` is on `started` only; `gave` and `stored` on `completed` only; `reason` on `interrupted` and `binding_lost`; `policy` on `binding_lost`. As the bus says of every event: it's delivered at the end of the tick, after the press is done, and a subscriber that wasn't listening missed it.
 
 **Threads.** On Hytale, every event arrives on the **world thread of the block**, the thread that handled the press or the break, and while CustomAffordances holds its engine lock. So a listener:
 - must return quickly and must not block;
@@ -193,7 +224,7 @@ Outcome.Result run(String outcomeId, Map<String, Object> args, Target target, St
 
 An outcome runs on the world thread of the block, with the actor (player UUID), the target, the row's `args` and the item in hand. `run` gives one outcome with no rule: no cooldown, depletion or deny applies, no event is raised, and the cause is logged.
 
-- **What it returns:** `Outcome.Result.ok(message)`, `Outcome.Result.failed(message)`, or `Outcome.Result.nothing()` when it ran and had nothing to give (no lore left to learn, an empty roll). With `nothing()` the row says its own "nothing of interest" line: the row's `args.text`, else the rule's `message`, else the mod's. `ok(null)` says nothing at all.
+- **What it returns:** `Outcome.Result.ok(message)`, `Outcome.Result.failed(message)`, `Outcome.Result.moved(message, item, gave, stored)` when it moves things between the player and the block (capability `stored`, from 1.1.0), or `Outcome.Result.nothing()` when it ran and had nothing to give (no lore left to learn, an empty roll). With `nothing()` the row says its own "nothing of interest" line: the row's `args.text`, else the rule's `message`, else the mod's. It isn't a find: `completed` carries `gave: false`, and the character's search isn't used up, so the block can give them something another time. `Outcome.Result.empty()` is the same, except the search is used up: a try that found nothing, as a list that rolled nothing. In `each`, steps that gave nothing make `empty()`, unless one of them answered `nothing()`. `ok(null)` says nothing at all.
 - **`accepts(Map<String, Object> args)`** (a default method, true) may refuse a row's arguments; that row then drops out of the table, as if its provider were absent.
 
 ### The built-in `damage` outcome
@@ -210,7 +241,7 @@ A block a player placed gives no general finds and no lore: on it, a rule with a
 
 - It rolls the list through CommandDeck's `roll` with the actor and the block's position, so every loot rule on that list applies: a gate, a scale, an add or a swap.
 - `to` is `actor` by default: the items go to the character, and what doesn't fit drops at their feet. `block` drops them on the block.
-- It says "You find {items}." An empty roll returns `nothing()`.
+- It says "You find {items}." A roll that delivers no item at all returns `empty()` when the list rolled nothing (the search is spent), and `nothing()` when CommandDeck's power check held every item back (it stays open). With a CommandDeck before 1.4.6, which can't say what it held back, every empty roll is `nothing()`. Some items delivered and some held back is still a find.
 - A list may be this mod's, a pack's, or one of the game's own. A pack defines its lists in `lists` files beside its rules: `{"schema": 1, "lists": {"<name>": <drop list>}}`, in CommandDeck's neutral shape (`single`, `multiple`, `choice`, `list`, `empty`).
 - **A pack's list is `customaffordances:<pack>/<name>`.** The pack writes the short name, in its `lists` file and in its own rows' `list`, and this mod fills in the rest: the jar's own lists are `customaffordances:samples/junk` and the like, a folder pack `My Pack` gives `customaffordances:my_pack/...`, and the server's own files `customaffordances:server/...`. A row naming another pack's list, or one of the game's (`hytale:...`), writes it in full. A rule bound on the spot (`bindRule`) has no pack, so it writes lists in full.
 - **Each pack's lists are registered under their own owner** with CommandDeck, `customaffordances/<pack>`, and two packs may each have a `finds`. **A full id is defined once:** a second pack's definition is refused, naming both, and a server file overrides a pack's by writing its full id. To add to someone's list, register a loot rule with CommandDeck. A row naming a list CommandDeck refused drops out.
@@ -289,16 +320,37 @@ A block can hold item stacks, whole, metadata and all, saved with the world besi
 boolean store(Target target, ItemStack stack);         // stock a block (content: a quest's shelf); no accepts or capacity check
 List<ItemStack> holdings(Target target);               // oldest first, copies
 List<ItemStack> clearHoldings(Target target);          // empty it, giving the stacks back (not dropped)
+int clearAbove(Target target);                          // take away what set_above put on this furnishing (from 1.1.0)
+int clearHandBindings(Target target);                   // end the bindings made by hand on this block (from 1.1.0)
+boolean started();                                      // this mod has finished starting (from 1.1.0)
+boolean answerAtStart(Collection<String> blockTypes);   // from your setup: these answer F from the first overlay (from 1.1.0)
+List<Held> holdingsBySlot(Target target);              // slot by slot, for displays (from 1.1.0, capability slots)
+record Held(String slot, ItemStack stack, String matched, boolean show, String armor) { }
 ```
 
 - **Two outcomes for rules:**
   - `Hledjolf:CustomAffordances/store`, `{"accepts": [item ids or "#families"], "capacity": <items>, "count": 1 | <n> | "stack"}`: one item from the character's hand goes into the block (`count`, default 1), or the stack in hand, or as much of it as fits (`"stack"`). `capacity` counts items, not stacks. Refused with "That doesn't go here." or "There's no room left."
   - `Hledjolf:CustomAffordances/retrieve`, `{"pick": "newest" | "oldest" | "random", "match": [...], "count": 1 | <n> | "stack"}`: one item of the stack it picks comes back to the character (`count`, default 1; `"stack"` gives the whole stack), and the rest stays; what doesn't fit drops at their feet, and with no character (from `run`) it drops on the block. With nothing to give, it returns `nothing()`.
+- **Slots** (from 1.1.0, capability `slots`). `store` may name the block's slots: `"slots": [{"id": "left", "accepts": ["#sword"], "max": 1, "show": true, "armor": "chest"}]`. A stack goes in the slot the row names (`"slot": "left"`), or else the first slot that takes it and has room (`max` counts items; leave it out for no limit). `"show": false` marks a closed slot, reported as hidden. `armor` (`head`, `chest`, `hands`, `legs`) says which worn piece a stand's slot holds, for Swap. `retrieve` takes `"slot": "<id>"` to take from that slot only. Without `slots`, a block holds a plain pile, as before. Choosing a slot by where the player aimed isn't offered yet.
+- **`holdingsBySlot`** gives each slot in order, with what's in it: an empty slot once, with a null stack; then anything outside a slot (all of a plain pile). `matched` is the entry of the slot's `accepts` the item matched, such as `#sword`. A block's slots are known once something has been stored in it, and stay known when it's emptied.
+- **`customaffordances.holdings_changed`** goes out on CommandDeck's bus once per action (a whole stack shelved is one): `world`, `position` (`x`, `y`, `z`), `block`, `by` (the player's id, when a player did it), `reason` (`store`, `retrieve`, `swap`, `api` or `dropped`) and `time`. A display rebuilds from `holdingsBySlot` when it hears one, and whenever its chunk loads: this mod keeps the only record.
+- **Swap** (from 1.1.0, capability `swap`): the outcome `Hledjolf:CustomAffordances/swap` trades every piece of armor the player wears with the stand's slot for that piece, empty ones included: a stand's helmet for the player's, and the player's gloves onto a stand that had none. Slots are paired by their `armor` (`head`, `chest`, `hands`, `legs`), never by order, since the game takes only its own piece in each worn slot. A pair the game or the stand refuses (a stand slot that `accepts` only bronze) stays as it was. The stand's slots are the row's `slots`, or those it was stored into. Wear and metadata come through whole both ways. It says "You trade what you're wearing for what's on the stand."; with nothing to trade it's `nothing()`. One `holdings_changed` with reason `swap`. Offer it on Ctrl+F: Alt+F may not register standing still.
+- **A pack's own verbs** for storing (`hang`, `dress`) are verb-table entries with `"is": "store"`. Their prompt says "interact" until a pack can add wording.
 - **A rule with `"list_holdings": true`** adds a line when it completes at a block that holds things, whatever the roll gave: up to three of them and how many more ("On the shelf: 3 Old Scroll, 1 Book, and 14 more."). A stack with a name of its own (its display metadata, such as a KnowItAll page) is named by it, and counted apart from others of the same item. The sample Browse has it.
 - **The verbs** are `store` and `take`; `shelve` counts as `store`. The samples: a `#book` in hand and F on a bookshelf shelves one; Alt+F with a book in hand shelves the stack, or what fits; a shelf holds 200 items; Alt+F with anything but a book in hand takes one of the newest back; Browse names what's on the shelf and hands nothing over.
-- **A shelf isn't a chest.** Anyone may take what anyone shelved. A lock on the block stops storing and taking too, so a locked shelf is private.
+- **A shelf isn't a chest.** Anyone may take what anyone shelved. A lock on the block stops storing, taking and swapping too, by whatever verb a pack calls it, so a locked shelf or stand is private. Breaking the block still drops what it holds.
 - **If the block is broken,** what it held drops where it stood. If it's replaced some other way, what it held drops the next time something there stores or takes. Before you remove a shelf of your own, `clearHoldings` it.
+- **Blocks set on a furnishing** (`set_above`, a mug on a table) aren't holdings: they're real blocks. `clearAbove(target)` takes away every one this mod set on the furnishing at the target, any cell of it, and gives nothing back: a place's reset. A block somebody else put there stays. It returns how many went. `useAsCreature` keeps the cell it's called with for this: on a table of several cells, a creature sent to each cell sets one above each.
+- **A place's reset, whole:** `clearHoldings`, `clearAbove` and `clearHandBindings` empty a block, take away what was set on it, and end the bindings an operator made on it with `/affordances bind` (they're forgotten from the world's saved bindings too). Bindings made through this API stay. Saved bindings by hand are made again while this mod starts, so call `clearHandBindings` once `started()` is true: a fixture's start-up thread waits for it. A block type no loaded rule names gets this mod's Use only at the next empty server (changing the overlay while players are on redraws the world for each of them), so a fixture that binds after start-up names its types with `answerAtStart` from its setup: they answer F as soon as its rules are bound.
 - **Which items are books:** the item family `#book`, in this mod's `families.json`. It names the vanilla scroll, map, book piles and lore notes, and KnowItAll's three book items.
+
+### A fresh block
+
+```java
+int forgetSearches(Target target);   // every search of this block forgotten; -1 before start-up
+```
+
+**An operator's power, for operators' tools and test fixtures; not for packs or quests.** A tool such as Generous Operator may offer it to an operator, to make any block a fresh find again. A pack that wants a block to refill uses `"depletion": "recovering"` instead. For a test world that puts a shelf of its own somewhere: the block rolls as one nobody has searched, and it's dropped from the record of blocks players placed, so it gives finds as one that came with the world. A lead row a character has found stays found, since a lead counts per character wherever it was found. What the block holds, its lock and its trap stay: `clearHoldings` and `disarm` take those.
 
 ## Conditions for quests
 
@@ -319,6 +371,60 @@ TRUE when the block holds at least `min` items (default 1) of that item or famil
 ```
 
 TRUE once the player has completed that verb (as it counts, `examine`, or as written, `study`), with that outcome if one is named; FALSE until then; UNKNOWN for a subject that isn't a player. It remembers since the server started, not across a restart. For a step that must start fresh, listen for `customaffordances.completed` on the bus instead: with QuestGenerator 1.1, that's its `event` objective (quest format 1.2), which is how this mod's own tour quest completes its steps, for example `{"type": "event", "event": "customaffordances.completed", "match": {"verb": "pick", "outcome": "Hledjolf:CustomAffordances/unlock"}}`. A find that gave something carries `"gave": true`.
+
+## A creature as the actor
+
+From 1.1.0. Another mod decides when a creature uses something (StageDirections' `use` step); this mod runs it.
+
+```java
+CreatureUse useAsCreature(UUID creature, String world, int x, int y, int z, String verb);              // its hand is read
+CreatureUse useAsCreature(UUID creature, String world, int x, int y, int z, String verb, String held); // you say what it holds (null: nothing)
+record CreatureUse(boolean ran, String rule, boolean gave, String refused, boolean stored) { }
+Guarded guarded(String world, int x, int y, int z);
+record Guarded(boolean locked, boolean secured, boolean trapped) { }
+```
+
+- **It runs at once:** no hold and no prompt. Play your own gesture for as long as you like. The verb is named as the rule writes it or as it counts (`polish` or `wipe`), on any cell of the block.
+- **Rules are picked as for a player,** from what the creature holds. A deny, a lock, a trap, a cooldown and depletion all apply, in whichever slot the verb sits.
+- **`refused`** is null when it ran. Otherwise it is one of these:
+  - `no_rule`;
+  - `denied`;
+  - `locked`;
+  - `trapped`: a trap that stops the use sprang on the creature;
+  - `cooling_down`;
+  - `spent`;
+  - `unknown_verb`;
+  - `no_creature`: there's no entity with that UUID in the block's world, so its hand can't be read;
+  - `no_block`: there's nothing there, or its chunk isn't loaded.
+- **What the outcomes do:**
+  - damage and effects land on the creature;
+  - loot drops at the block;
+  - what `retrieve` gives goes into the creature's empty hand, or drops at the block;
+  - `store` takes from its hand;
+  - lore is skipped, and messages aren't shown;
+  - an item the rule uses up isn't taken from its hand (1.1.0).
+- **What players see:** the rule's done cue plays at the block for everyone near, the rule's `mark` is drawn, and the lifecycle events go out as for a press, so AnimatedDeco's feedback fires.
+- **A creature never spends a player's find.** A once-per-character find is spent for that creature only. One kept for the whole world (`per_world`, unbound) isn't offered to a creature at all.
+- **Events carry `actor_kind`,** `player` or `creature`. A quest counting wipes should match `"actor_kind": "player"`.
+- **`guarded`** answers three things separately:
+  - `locked`: a lock is on it;
+  - `secured`: it's in its Secured state now, so its own use waits on the lock or trap;
+  - `trapped`: a trap is set on it.
+  A walking creature can then leave a locked door shut.
+- **Threads:** both calls are safe from any thread, and wait for the block's world thread. They return null before start-up.
+
+### For show
+
+```java
+CreatureUse useAsCreature(UUID creature, String world, int x, int y, int z, String verb, boolean show);              // its hand read
+CreatureUse useAsCreature(UUID creature, String world, int x, int y, int z, String verb, String held, boolean show); // its hand stated
+```
+
+With `show` true, the use is only seen: a routine that changes nothing.
+- **What runs:** the verb's cues, the rule's `mark` (the first row that has one) and the lifecycle events, so AnimatedDeco's feedback plays. The events carry `show` (`"show": true` on the bus); a quest counting uses should leave them out.
+- **What doesn't:** every outcome. Nothing is given, taken, stored, hurt or used up, and no trap springs. No find, cooldown or try is counted, and a spent find or a trap doesn't stop it.
+- **What still refuses it:** no rule for what it holds (`no_rule`), a deny (`denied`), a lock (`locked`), a cooldown that would refuse a real use by that creature there (`cooling_down`: in practice the block's, after anyone's real wipe), and `no_creature` or `no_block`, as for a real use. A routine that gets `cooling_down` should go on to its next step.
+- `gave` and `stored` are always false.
 
 ## Locks and traps
 

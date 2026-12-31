@@ -119,8 +119,16 @@
           "Max": 0.08
         }
       },
-      "Opacity": 0,
-      "Color": "#ffd9a0"
+      "Opacity": 1,
+      "Color": "#ffd9a0",
+      "FrameIndex": {
+        "Min": 0,
+        "Max": 0
+      }
+    },
+    "FrameSize": {
+      "Width": 32,
+      "Height": 32
     }
   }
 }

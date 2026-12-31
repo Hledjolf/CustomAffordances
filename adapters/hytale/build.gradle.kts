@@ -7,10 +7,11 @@ val hytaleServerJar = (findProperty("hytaleServerJar") as String?)
 // CommandDeck's own jar, when installed (an optional dependency, >=1.2.0). Compiled against 1.4.0 for {here} (a
 // block's position in the context); on an older CommandDeck the adapter falls back to the context without it.
 // Compiled against 1.4.2 for the content loader (hledjolf.loader.api): without 1.4.2 those classes are absent and the
-// adapter loads its own files. -PcommandDeckJar=<path> names the jar; by default CommandDeck's 1.4.2 release beside
-// this folder.
+// adapter loads its own files. Compiled against 1.4.6 for a roll that says what it held back (loot API 1.2,
+// rollWithheld): called only when CommandDeck says 1.2 or later. -PcommandDeckJar=<path> names the jar; by default
+// CommandDeck's 1.4.6 release beside this folder.
 val commandDeckJar = (findProperty("commandDeckJar") as String?)
-    ?: rootProject.file("../CommandDeck/release/1.4.2/CommandDeck-1.4.2.jar").absolutePath
+    ?: rootProject.file("../CommandDeck/release/1.4.6/CommandDeck-1.4.6.jar").absolutePath
 
 dependencies {
     "implementation"(project(":core"))

@@ -33,7 +33,7 @@ final class Marks {
         final long until;
         /** The one player who sees it, or null for everyone near. */
         final UUID viewer;
-        long next;
+        volatile long next;
 
         Mark(String world, int x, int y, int z, String cue, long until, UUID viewer) {
             this.world = world;
@@ -47,13 +47,26 @@ final class Marks {
     }
 
     /**
-     * 1.0.0 draws nothing: marks are kept for their time and easy-mode sparkles are worked out,
-     * but no particle is shown, until 1.1 settles their look. Rules and bindings that ask for them need no change.
+     * Drawn from 1.1 (1.0.0 kept marks and worked out sparkles but showed nothing). The looks are the ones picked on
+     * AnimatedDeco's stage (2026-12-09): pale blue-white motes on shelves and other blocks, held stars on chests and
+     * doors, warm white for a prayer's or an offering's answer.
      */
-    static final boolean DRAW = false;
+    static final boolean DRAW = true;
     private static final List<Mark> MARKS = new CopyOnWriteArrayList<>();
     /** Within 12 blocks of the player; every {@code sparkle_seconds} (5). */
     static final int SPARKLE_RADIUS = 12, SPARKLE_HEIGHT = 4;
+    /** How many times marks of each cue have been drawn since the start, for the self-test. */
+    private static final java.util.Map<String, Integer> DRAWN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static int drawn(String cue) {
+        return DRAWN.getOrDefault(cue, 0);
+    }
+
+    /**
+     * A repeat may be this early. The ticker's half second is never exact, and a repeat missed by a millisecond would
+     * wait for the next tick: a glint of 2.5 seconds would then flash twice, not three times.
+     */
+    private static final long EARLY_MS = 100;
     private static Thread ticker;
     private static long nextSparkle;
 
@@ -65,6 +78,13 @@ final class Marks {
         ticker = new Thread(Marks::run, "customaffordances-marks");
         ticker.setDaemon(true);
         ticker.start();
+    }
+
+    /** When the latest mark on this block runs out, in epoch ms; 0 if there's none. */
+    static long until(String world, int x, int y, int z) {
+        long u = 0;
+        for (Mark m : MARKS) if (m.world.equals(world) && m.x == x && m.y == y && m.z == z) u = Math.max(u, m.until);
+        return u;
     }
 
     /** Leaves a mark at a block: for the actor only, or for everyone near. */
@@ -82,7 +102,22 @@ final class Marks {
         for (Mark old : MARKS) {
             if (old.world.equals(world) && old.x == x && old.y == y && old.z == z && java.util.Objects.equals(old.viewer, viewer)) MARKS.remove(old);
         }
-        MARKS.add(new Mark(world, x, y, z, m.cue, System.currentTimeMillis() + (long) (m.seconds * 1000), viewer));
+        long now = System.currentTimeMillis();
+        Mark mark = new Mark(world, x, y, z, m.cue, now + (long) (m.seconds * 1000), viewer);
+        // Drawn at once: a mark shorter than the ticker's half second would be over before it was ever drawn.
+        if (DRAW) draw(mark, now);
+        MARKS.add(mark);
+    }
+
+    /** Draws a mark once, and says when it's next due. */
+    private static void draw(Mark m, long now) {
+        Cues.Play p = Cues.moment(m.cue, "mark");
+        if (p == null || p.particle == null) return;
+        m.next = now + (long) (p.every * 1000);
+        World w = Universe.get() == null ? null : Universe.get().getWorld(m.world);
+        if (w == null) return;
+        w.execute(() -> show(w, m.x, m.y, m.z, m.cue, p.particle, m.viewer));
+        DRAWN.merge(m.cue, 1, Integer::sum);
     }
 
     static int count() {
@@ -99,12 +134,7 @@ final class Marks {
                         MARKS.remove(m);
                         continue;
                     }
-                    if (!DRAW || now < m.next) continue;
-                    Cues.Play p = Cues.moment(m.cue, "mark");
-                    if (p == null || p.particle == null) continue;
-                    m.next = now + (long) (p.every * 1000);
-                    World w = Universe.get() == null ? null : Universe.get().getWorld(m.world);
-                    if (w != null) w.execute(() -> show(w, m.x, m.y, m.z, p.particle, m.viewer));
+                    if (DRAW && now >= m.next - EARLY_MS) draw(m, now);
                 }
                 HytalePorts ports = Engine.ports();
                 if (DRAW && ports != null && ports.settings.sparkles && now >= nextSparkle) {
@@ -119,18 +149,18 @@ final class Marks {
         }
     }
 
-    private static void show(World w, int x, int y, int z, String particle, UUID viewer) {
+    private static void show(World w, int x, int y, int z, String cue, String particle, UUID viewer) {
         try {
             Store<EntityStore> store = w.getEntityStore().getStore();
-            Vector3d at = new Vector3d(x + 0.5, y + 0.6, z + 0.5);
+            List<Vector3d> all = Cues.spots(w, x, y, z, cue, "mark");
             if (viewer == null) {
-                ParticleUtil.spawnParticleEffect(particle, at, store);
+                for (Vector3d at : all) ParticleUtil.spawnParticleEffect(particle, at, store);
                 return;
             }
             PlayerRef pr = Universe.get().getPlayer(viewer);
             if (pr == null || pr.getWorldUuid() == null || Universe.get().getWorld(pr.getWorldUuid()) != w) return;
             Ref<EntityStore> ref = pr.getReference();
-            if (ref != null && ref.isValid()) ParticleUtil.spawnParticleEffect(particle, at, List.of(ref), store);
+            if (ref != null && ref.isValid()) for (Vector3d at : all) ParticleUtil.spawnParticleEffect(particle, at, List.of(ref), store);
         } catch (RuntimeException e) {
             // a world closing, a player leaving: try again next time
         }
@@ -140,13 +170,16 @@ final class Marks {
     private static void sparkles() {
         Cues.Play p = Cues.moment("sparkle", "mark");
         if (p == null || p.particle == null) return;
+        Cues.Play held = Cues.moment("sparkle_held", "mark");
+        String stars = held == null || held.particle == null ? p.particle : held.particle;
         for (World w : new ArrayList<>(Universe.get().getWorlds().values())) {
             if (w.getPlayerRefs().isEmpty()) continue;
-            w.execute(() -> sparkleWorld(w, p.particle));
+            w.execute(() -> sparkleWorld(w, p.particle, stars));
         }
     }
 
-    private static void sparkleWorld(World w, String particle) {
+    /** {@code stars}: the look for a block with its own Use (a chest, a door), "stars for marking the chest". */
+    private static void sparkleWorld(World w, String particle, String stars) {
         Store<EntityStore> store = w.getEntityStore().getStore();
         ChunkStore chunks = w.getChunkStore();
         for (PlayerRef pr : w.getPlayerRefs()) {
@@ -165,11 +198,25 @@ final class Marks {
                         if (type == null || !Vetoes.watched.contains(type)) continue;
                         Target t = Target.block(w.getName(), x, y, z, type);
                         Boolean show = Engine.call(a -> a.worthTrying(actor, t));
-                        if (Boolean.TRUE.equals(show)) ParticleUtil.spawnParticleEffect(particle, new Vector3d(x + 0.5, y + 0.6, z + 0.5), List.of(ref), store);
+                        if (Boolean.TRUE.equals(show)) ParticleUtil.spawnParticleEffect(Patch.nativeUse(type) ? stars : particle, new Vector3d(x + 0.5, y + 0.6, z + 0.5), List.of(ref), store);
                     }
                 }
             }
         }
+    }
+
+    /**
+     * The cell a block that fills several is known by: a door's lower half, where the game reports every press on it.
+     * The position itself for a one-cell block, or if its section isn't loaded. On the world thread.
+     */
+    static org.joml.Vector3i baseCell(ChunkStore chunks, int x, int y, int z) {
+        Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+        if (section == null || !section.isValid()) return new org.joml.Vector3i(x, y, z);
+        BlockSection blocks = chunks.getStore().getComponent(section, BlockSection.getComponentType());
+        int f = blocks == null ? 0 : blocks.getFiller(x, y, z);
+        if (f == 0) return new org.joml.Vector3i(x, y, z);
+        return new org.joml.Vector3i(x - com.hypixel.hytale.server.core.util.FillerBlockUtil.unpackX(f),
+            y - com.hypixel.hytale.server.core.util.FillerBlockUtil.unpackY(f), z - com.hypixel.hytale.server.core.util.FillerBlockUtil.unpackZ(f));
     }
 
     /** The base block type id at a position, on the world thread; null if its section isn't loaded. */

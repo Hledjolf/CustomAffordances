@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 final class Bus {
     static final String[] TYPES = {"customaffordances.started", "customaffordances.interrupted", "customaffordances.completed",
         "customaffordances.binding_lost"};
+    /** A block's holdings changed: one per action. */
+    static final String HOLDINGS_CHANGED = "customaffordances.holdings_changed";
     /** Bindings made and released, from their own listener. */
     static final String[] BINDING_TYPES = {"customaffordances.bound", "customaffordances.unbound"};
     private static volatile boolean on;
@@ -54,6 +56,8 @@ final class Bus {
     static Map<String, Object> payload(AffordanceEvent e) {
         Map<String, Object> m = new LinkedHashMap<>();
         if (e.actor != null) m.put("actor", e.actor);
+        if (e.actor != null) m.put("actor_kind", e.actorKind());
+        if (e.show) m.put("show", true);
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("world", e.target.world);
         t.put("x", (long) e.target.x);
@@ -71,7 +75,11 @@ final class Bus {
         if (e.policy != null) m.put("policy", e.policy);
         if (e.type == AffordanceEvent.Type.STARTED) m.put("hold_seconds", e.holdSeconds);
         if (e.item != null) m.put("item", e.item);
-        if (e.type == AffordanceEvent.Type.COMPLETED) m.put("gave", e.gave); // section 28
+        if (!e.items.isEmpty()) m.put("items", e.items);
+        if (e.type == AffordanceEvent.Type.COMPLETED) {
+            m.put("gave", e.gave);
+            m.put("stored", e.stored);
+        }
         m.put("time", e.time);
         return m;
     }
@@ -112,6 +120,27 @@ final class Bus {
         return m;
     }
 
+    /** {@code customaffordances.holdings_changed}: world, position, block, by (a player's id, if one), reason. */
+    static void holdingsChanged(customaffordances.core.model.Target t, String by, String reason) {
+        if (!on || t == null) return;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("world", t.world);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("x", (long) t.x);
+        p.put("y", (long) t.y);
+        p.put("z", (long) t.z);
+        m.put("position", p);
+        m.put("block", t.type);
+        if (by != null) m.put("by", by);
+        m.put("reason", reason);
+        m.put("time", System.currentTimeMillis());
+        try {
+            Lib.emit(HOLDINGS_CHANGED, Json.write(m), t.world);
+        } catch (LinkageError | RuntimeException x) {
+            say.accept("couldn't put " + HOLDINGS_CHANGED + " on the bus: " + x);
+        }
+    }
+
     static void onBinding(customaffordances.core.events.BindingEvent e) {
         if (!on) return;
         String type = e.type == customaffordances.core.events.BindingEvent.Type.BOUND ? BINDING_TYPES[0] : BINDING_TYPES[1];
@@ -127,7 +156,8 @@ final class Bus {
             + "\"y\":{\"type\":\"integer\"},\"z\":{\"type\":\"integer\"},\"type\":{\"type\":\"string\"}},\"required\":[\"world\",\"x\",\"y\",\"z\"]}";
         static final String ITEM = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"},"
             + "\"meta\":{\"type\":\"object\"}},\"required\":[\"id\",\"count\"]}";
-        static final String SCHEMA = "{\"type\":\"object\",\"properties\":{\"actor\":{\"type\":\"string\"},\"target\":" + TARGET + ","
+        static final String SCHEMA = "{\"type\":\"object\",\"properties\":{\"actor\":{\"type\":\"string\"},"
+            + "\"actor_kind\":{\"type\":\"string\",\"enum\":[\"player\",\"creature\"]},\"show\":{\"type\":\"boolean\"},\"target\":" + TARGET + ","
             + "\"rule\":{\"type\":\"string\"},\"verb\":{\"type\":\"string\"},\"verb_written\":{\"type\":\"string\"},\"label\":{\"type\":\"string\"},"
             + "\"binding\":{\"type\":\"string\"},\"outcome\":{\"type\":\"string\"},\"reason\":{\"type\":\"string\"},\"policy\":{\"type\":\"string\"},"
             + "\"hold_seconds\":{\"type\":\"number\"},\"item\":" + ITEM + ",\"time\":{\"type\":\"integer\"}},\"required\":[\"target\",\"rule\",\"time\"]}";
@@ -137,6 +167,9 @@ final class Bus {
             + "\"block\":{\"type\":\"string\"},\"verb\":{\"type\":\"string\"},\"verb_written\":{\"type\":\"string\"},\"rule\":{\"type\":\"string\"},"
             + "\"binding\":{\"type\":\"string\"},\"by\":{\"type\":\"string\"},\"audience\":{\"type\":\"string\",\"enum\":[\"everyone\",\"some\"]},"
             + "\"reason\":{\"type\":\"string\"},\"time\":{\"type\":\"integer\"}},\"required\":[\"rule\",\"binding\",\"audience\",\"time\"]}";
+        static final String HOLDINGS_SCHEMA = "{\"type\":\"object\",\"properties\":{\"world\":{\"type\":\"string\"},\"position\":" + POSITION + ","
+            + "\"block\":{\"type\":\"string\"},\"by\":{\"type\":\"string\"},\"reason\":{\"type\":\"string\",\"enum\":[\"store\",\"retrieve\",\"swap\",\"api\",\"dropped\"]},"
+            + "\"time\":{\"type\":\"integer\"}},\"required\":[\"world\",\"position\",\"block\",\"reason\",\"time\"]}";
         static final String[] BINDING_WHAT = {"A verb was bound to a block or a description of blocks (again at start-up, too: read it as 'is bound')",
             "A binding was released: released, lost or replaced"};
         static final String[] WHAT = {"A player started a verb on a block (its hold begins)", "A verb's hold was broken off before it finished",
@@ -162,7 +195,13 @@ final class Bus {
                     log.accept("WARNING the bus event " + BINDING_TYPES[i] + " was refused: " + r.reason());
                 }
             }
-            if (all) log.accept("registered the bus events customaffordances.started, interrupted, completed, binding_lost, bound and unbound with CommandDeck");
+            hledjolf.conditions.api.Registered hc = ev.registerEventType(new hledjolf.events.api.EventTypeRegistration(HOLDINGS_CHANGED, LootLists.OWNER,
+                HOLDINGS_SCHEMA, "What a block holds changed: stored, taken, swapped, set through the API, or dropped", "1.4.0"));
+            if (!hc.ok()) {
+                all = false;
+                log.accept("WARNING the bus event " + HOLDINGS_CHANGED + " was refused: " + hc.reason());
+            }
+            if (all) log.accept("registered the bus events customaffordances.started, interrupted, completed, binding_lost, bound, unbound and holdings_changed with CommandDeck");
             return all;
         }
 

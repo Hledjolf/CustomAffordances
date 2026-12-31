@@ -1,0 +1,10 @@
+{
+  "LifeSpan": 0.7,
+  "Spawners": [
+    {
+      "SpawnerId": "CustomAffordances_Glint_Star"
+    }
+  ],
+  "CullDistance": 32,
+  "BoundingRadius": 2
+}

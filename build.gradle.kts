@@ -4,7 +4,7 @@
 // The probe plugin (tests/hytale/probes) is a separate build and isn't part of this one.
 plugins { base }
 
-val releaseVersion = "1.0.0"
+val releaseVersion = "1.1.0"
 
 // ---- Dev build version (MOD-FOLDER-STANDARD.md 1.28, "Dev builds"). Copy this block into another mod's
 // build.gradle.kts as it is, from CommandDeck's build.gradle.kts; set releaseVersion above it, and put the
@@ -132,7 +132,11 @@ val checkNoPrivateRefs = tasks.register("checkNoPrivateRefs") {
         val words = listOf(Regex("""\b""" + "J" + """im\b""", RegexOption.IGNORE_CASE), Regex("lue" + "bke", RegexOption.IGNORE_CASE),
             Regex("""[A-Z]:[\\/](Tools|Users|GitHubRepos)"""), Regex("""\b""" + "com" + """ms[\\/]"""), Regex("""\b""" + "des" + """ign[\\/]"""),
             Regex("CLA" + """UDE\.md"""), Regex("PLAY" + """TEST\.md"""), Regex("CON" + """TRACT\.md"""),
-            Regex("""\b(?!UTF)[A-Z]{2,3}-[DCUJ]?C?[0-9]{2,3}\b"""))
+            Regex("""\b(?!UTF)[A-Z]{2,4}-[DCUJ]?C?[0-9]{2,3}\b"""),
+            // the private notes' own sections, decisions and test records
+            Regex("""\b[Ss]ec""" + """tions? [0-9]"""), Regex("""\bdeci""" + """sion [0-9]"""), Regex("RESU" + """LTS\.md"""),
+            // two more words that belong only in the private notes
+            Regex("ra" + "tif", RegexOption.IGNORE_CASE), Regex("DECI" + """SIONS\.jsonl"""))
         val textExt = setOf("java", "json", "md", "txt", "kts", "properties", "ui", "lang", "bat", "")
         val hits = publishedSet().filter { it.extension.lowercase() in textExt }.flatMap { f ->
             f.readLines(Charsets.UTF_8).withIndex().filter { (_, l) -> words.any { it.containsMatchIn(l) } }
@@ -209,7 +213,8 @@ if (file("adapters/hytale/build.gradle.kts").exists()) {
         destinationDirectory.set(releaseDir)
         from(hytaleJarR)
         from(layout.projectDirectory) { include("LICENSE") }
-        from("docs/public") { include("README.md", "CHANGELOG.md") }
+        // In the public tree the player's two files are at the top.
+        from(if (file("docs/public").isDirectory) "docs/public" else ".") { include("README.md", "CHANGELOG.md") }
     }
     tasks.register<Copy>("releaseFiles") {
         group = "distribution"

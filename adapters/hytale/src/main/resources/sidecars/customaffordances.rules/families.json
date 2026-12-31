@@ -22,6 +22,12 @@
         "Deco_Bucket"
       ]
     },
+    "table": {
+      "ids": [
+        "Furniture_*_Table",
+        "Furniture_Village_Counter"
+      ]
+    },
     "search_piles": {
       "ids": [
         "Deco_Trash",
@@ -64,6 +70,11 @@
         "Furniture_Cybercity_Sign_*"
       ]
     },
+    "thin_wall": {
+      "ids": [
+        "Cloth_*_Vertical"
+      ]
+    },
     "wall_art": {
       "ids": [
         "Furniture_*_Painting",
@@ -99,6 +110,9 @@
       "ids": [
         "Deco_Shutter"
       ]
+    },
+    "slotted_shelf": {
+      "ids": []
     },
     "bookshelf": {
       "ids": [
@@ -190,7 +204,35 @@
         "Lore_Note_*",
         "KnowItAll_Book",
         "KnowItAll_Scroll",
-        "KnowItAll_Sheet"
+        "KnowItAll_Sheet",
+        "SpellCrafter_Scroll_*",
+        "SpellCrafter_Default_Scroll_*"
+      ]
+    },
+    "rag": {
+      "ids": [
+        "Ingredient_Fabric_Scrap_Linen"
+      ]
+    },
+    "table_setting": {
+      "ids": [
+        "Deco_Mug",
+        "Deco_Tankard",
+        "Deco_Plate",
+        "Deco_Potion",
+        "Potion_Empty",
+        "Potion_Empty_Small",
+        "Potion_Empty_Large",
+        "Furniture_*_Candle",
+        "Food_Bread",
+        "Food_Cheese",
+        "Food_Pie_*",
+        "Food_Salad_*",
+        "Food_Kebab_*",
+        "Food_Fish_Grilled",
+        "Food_Vegetable_Cooked",
+        "Food_Wildmeat_Cooked",
+        "Food_Popcorn"
       ]
     }
   }

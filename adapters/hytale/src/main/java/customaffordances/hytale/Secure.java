@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * The Secured state (section 21; probe in tests\hytale\probes\RESULTS.md, "The Secured state"). A chest or
+ * The Secured state. A chest or
  * door that is locked, trapped or both is switched to its {@link Patch#SECURED} state, whose Use is ours and holds, so
  * picking and disarming take time. Unlocking or disarming the last of them switches it back.
  * <p>

@@ -29,7 +29,7 @@ public final class CustomAffordancesApi {
      * This API's version, MAJOR.MINOR (docs/API.md): a minor version only adds. A caller that needs something newer
      * checks it first. 1.0 is what CustomAffordances 1.0.0 ships.
      */
-    public static final String API_VERSION = "1.0";
+    public static final String API_VERSION = "1.1";
 
     private CustomAffordancesApi() {
     }
@@ -146,7 +146,7 @@ public final class CustomAffordancesApi {
     }
 
     /**
-     * Binds a rule written on the spot, in the JSON of section 2 parsed to maps and lists; everything
+     * Binds a rule written on the spot, in the rule format's JSON parsed to maps and lists; everything
      * but the verb may be left out, and its outcome args are this binding's own. It lives and dies with the binding.
      *
      * @throws IllegalArgumentException with the load errors if the rule doesn't load
@@ -204,6 +204,26 @@ public final class CustomAffordancesApi {
         return ok != null && ok;
     }
 
+    /**
+     * An authored trap that fires on Take (capability {@code trap_on_take}): after something is taken from the block,
+     * it runs its outcome on the taker, unless {@code unless} (a condition, or null) holds then, judged at the block:
+     * {@code {"type": "customaffordances.holds", "min": 1}} for "something else was set in its place". The take stands.
+     */
+    public static boolean armOnTake(Target target, String outcomeId, Map<String, Object> args, boolean once, Object unless) {
+        Boolean ok = CustomAffordancesPlugin.call(a -> a.armAuthored(target, new Affordances.TrapSpec(outcomeId, args, "take", once, false, unless)));
+        return ok != null && ok;
+    }
+
+    /**
+     * An authored trap that springs on a player who touches the block (capability {@code contact}): {@code from} is
+     * {@code "top"} (stood on), {@code "side"} (walked against), {@code "inside"} (walked into) or {@code "any"}. Works
+     * on any block at once.
+     */
+    public static boolean armOnContact(Target target, String outcomeId, Map<String, Object> args, boolean once, String from) {
+        Boolean ok = CustomAffordancesPlugin.call(a -> a.armAuthored(target, Affordances.TrapSpec.contact(outcomeId, args, once, from)));
+        return ok != null && ok;
+    }
+
     public static boolean disarm(Target target) {
         Boolean ok = CustomAffordancesPlugin.call(a -> a.disarm(target));
         return ok != null && ok;
@@ -217,9 +237,65 @@ public final class CustomAffordancesApi {
         return customaffordances.hytale.Holdings.put(target, stack, null);
     }
 
+    /**
+     * One slot of what a block holds (capability {@code slots}): the slot's id (null for a stack outside any slot, as
+     * in a plain pile), the stack (a copy; null for an empty slot), the entry of the slot's {@code accepts} it matched
+     * (an item id pattern or {@code #family}; null if the slot takes anything), whether the slot is for showing, and the
+     * armor slot it holds (head, chest, hands, legs) or null.
+     */
+    public record Held(String slot, com.hypixel.hytale.server.core.inventory.ItemStack stack, String matched, boolean show, String armor) {
+    }
+
+    /**
+     * What a block holds, slot by slot: each of its slots in order (an empty one once, with a null stack), then
+     * anything outside a slot. Rebuild a display from this when its chunk loads, and again on
+     * {@code customaffordances.holdings_changed}. Its slots are known once something has been stored in it.
+     */
+    public static java.util.List<Held> holdingsBySlot(Target target) {
+        return customaffordances.hytale.Holdings.bySlot(target);
+    }
+
     /** What a block holds, oldest first, as stacks (copies). Empty if nothing. */
     public static java.util.List<com.hypixel.hytale.server.core.inventory.ItemStack> holdings(Target target) {
         return customaffordances.hytale.Holdings.list(target);
+    }
+
+    /**
+     * Takes away every block this mod set on the furnishing at the target, any cell of it (capability
+     * {@code set_above}: the mugs on a table), and gives nothing back: a place's reset. A block somebody else put there
+     * stays. Returns how many went; 0 if none, or before start-up.
+     */
+    public static int clearAbove(Target target) {
+        return customaffordances.hytale.Above.clearOn(target);
+    }
+
+    /**
+     * Ends every binding made by hand ({@code /affordances bind}) on the block at the target, and forgets it from the
+     * world's saved bindings (capability {@code clear_hand_bindings}): a place's reset, before binding it afresh.
+     * Bindings made through this API stay. Returns how many went; 0 if none. Call it once {@link #started()} is true,
+     * or the saved bindings are made again after it.
+     */
+    public static int clearHandBindings(Target target) {
+        if (target == null || target.world == null) return 0;
+        return customaffordances.hytale.CustomAffordancesPlugin.clearHandBindings(target.world, target.x, target.y, target.z);
+    }
+
+    /**
+     * True once this mod has finished starting: its rules, its saved bindings by hand and its overlay are in place
+     * (capability {@code started}). A fixture that resets a place waits for it.
+     */
+    public static boolean started() {
+        return customaffordances.hytale.CustomAffordancesPlugin.started();
+    }
+
+    /**
+     * Asks for these block types to answer F from this mod's first overlay (capability {@code answer_at_start}), because
+     * rules will be bound to them once it has started: a test fixture's furnishings. Otherwise a type no loaded rule
+     * names gets our Use only when the server is next empty. Call it from your plugin's setup; false once this mod has
+     * started (too late). A type with a use of its own needs none, and keeps it.
+     */
+    public static boolean answerAtStart(java.util.Collection<String> blockTypes) {
+        return blockTypes != null && customaffordances.hytale.CustomAffordancesPlugin.answerAtStart(blockTypes);
     }
 
     /**
@@ -231,7 +307,22 @@ public final class CustomAffordancesApi {
     }
 
     /**
-     * A character's completed tries of a rule (section 32; capability {@code tries}): {@code rule} is the rule's id, or
+     * Makes a block a fresh find (capability {@code forget_searches}): every search of it, by everyone, is forgotten,
+     * and so is any record that a player placed it, so it gives finds as one that came with the world. For a quest or
+     * test that puts a shelf of its own somewhere. Lead rows a character has found stay found, and what the block holds,
+     * its lock and its trap are untouched ({@link #clearHoldings}, {@link #disarm}). Returns the number of searches
+     * forgotten, or -1 before start-up.
+     */
+    public static int forgetSearches(Target target) {
+        if (target == null || target.kind != Target.Kind.BLOCK) return 0;
+        Integer n = CustomAffordancesPlugin.call(a -> a.forgetSearches(target));
+        if (n == null) return -1;
+        CustomAffordancesPlugin.forgetPlaced(target);
+        return n;
+    }
+
+    /**
+     * A character's completed tries of a rule (capability {@code tries}): {@code rule} is the rule's id, or
      * the {@code id} a rule written on the spot was written with; {@code by} is the binding's owner as you bound it, or
      * null for an unbound rule. Kept across restarts; a release of the binding clears it. 0 before start-up.
      */
@@ -241,12 +332,98 @@ public final class CustomAffordancesApi {
     }
 
     /**
-     * What a bind found wrong without refusing it (section 33; capability {@code within_area}): a named place in
+     * What a bind found wrong without refusing it (capability {@code within_area}): a named place in
      * {@code Selector.describe} that nothing answers for, so the binding matches no block. Null when all is well. Give an
      * area ({@code Selector.Area}: world, centre, radius) instead.
      */
     public static String note(String handle) {
         return CustomAffordancesPlugin.call(a -> a.bindings().note(handle));
+    }
+
+    /**
+     * {@link #note(String)} as codes a program can read (capability {@code note_codes}, from 1.1.0), in the order they
+     * were found: {@code native_use_third_slot} (the block has a use of its own, so the verb is on Ctrl+F) and
+     * {@code place_unanswered} (nothing answers for the named place). Later versions may add codes: skip any you don't
+     * know. Empty when all is well, before start-up, or for a handle that was never bound. For a binding by position
+     * alone, {@code native_use_third_slot} appears at the first press.
+     */
+    public static java.util.List<String> notes(String handle) {
+        java.util.List<String> codes = CustomAffordancesPlugin.call(a -> a.bindings().notes(handle));
+        return codes == null ? java.util.List.of() : java.util.List.copyOf(codes);
+    }
+
+    /**
+     * What {@link #useAsCreature} did: whether the verb {@code ran}, the {@code rule} that answered, whether it
+     * {@code gave} the creature anything, whether it {@code stored} something in the block, and if it didn't run, why ({@code refused}): {@code no_rule}, {@code denied},
+     * {@code locked}, {@code trapped} (a trap sprang on the creature and stopped it), {@code cooling_down},
+     * {@code spent}, {@code unknown_verb}, {@code no_creature} (no entity with that uuid in the block's world, to read its hand from) or
+     * {@code no_block} (nothing there, or its chunk isn't loaded).
+     */
+    public record CreatureUse(boolean ran, String rule, boolean gave, String refused, boolean stored) {
+    }
+
+    /**
+     * A creature uses a block (capability {@code actor_creature}): {@code verb}, as written or as it counts
+     * ({@code wipe} or {@code polish}), on the block at that position (any cell of it). It runs at once: no hold and no
+     * prompt; play your own gesture for as long as you like. Rules are picked as for a player, from what the creature
+     * holds in its hand: a deny, a lock, a trap, a cooldown and depletion all apply. The rule's done cue plays at the
+     * block for everyone near, and its mark is drawn. Damage and effects land on the creature; items drop at the block
+     * (or, taken from a block, go to its empty hand); lore and messages are skipped. A creature never spends a player's
+     * find: one per character is spent for that creature only, and one kept for the whole world isn't offered to it.
+     * The lifecycle events carry {@code "actor_kind": "creature"}. From any thread; it waits for the block's world
+     * thread. Null before start-up.
+     */
+    public static CreatureUse useAsCreature(java.util.UUID creature, String world, int x, int y, int z, String verb) {
+        return creatureUse(creature, world, x, y, z, verb, false, null);
+    }
+
+    /**
+     * {@link #useAsCreature}, with what's in its hand stated by the caller instead of read: an item id, or null for an
+     * empty hand. For a creature whose hand can't be read, or one that holds the thing only in the story.
+     */
+    public static CreatureUse useAsCreature(java.util.UUID creature, String world, int x, int y, int z, String verb, String held) {
+        return creatureUse(creature, world, x, y, z, verb, true, held);
+    }
+
+    /**
+     * {@link #useAsCreature}, its hand read; with {@code show} true, done for show (capability {@code use_show}): the
+     * verb's cues, the rule's mark and the lifecycle events run, marked {@code "show": true}, and nothing else does.
+     * Nothing is given, taken, stored, hurt or used up; no trap springs; no find, cooldown or try is counted or
+     * checked. A deny or a lock still refuses it. With {@code show} false it's the plain call.
+     */
+    public static CreatureUse useAsCreature(java.util.UUID creature, String world, int x, int y, int z, String verb, boolean show) {
+        return creatureUse(creature, world, x, y, z, verb, false, null, show);
+    }
+
+    /** {@link #useAsCreature(java.util.UUID, String, int, int, int, String, boolean)}, with what's in its hand stated. */
+    public static CreatureUse useAsCreature(java.util.UUID creature, String world, int x, int y, int z, String verb, String held, boolean show) {
+        return creatureUse(creature, world, x, y, z, verb, true, held, show);
+    }
+
+    private static CreatureUse creatureUse(java.util.UUID creature, String world, int x, int y, int z, String verb, boolean stated, String held) {
+        return creatureUse(creature, world, x, y, z, verb, stated, held, false);
+    }
+
+    private static CreatureUse creatureUse(java.util.UUID creature, String world, int x, int y, int z, String verb, boolean stated, String held,
+        boolean show) {
+        if (creature == null || world == null || CustomAffordancesPlugin.call(a -> a) == null) return null;
+        customaffordances.hytale.Actors.Result r = customaffordances.hytale.Actors.act(creature, world, x, y, z, verb, stated, held, show);
+        return new CreatureUse(r.ran(), r.rule(), r.gave(), r.refused(), r.stored());
+    }
+
+    /**
+     * Whether a block is locked (a lock is on it), secured (in its Secured state now, so its own use waits on
+     * the lock or trap) and trapped (a trap is set on it), each on its own (capability {@code secured_query}): a walking
+     * creature leaves a locked door shut. Any cell of the block. From any thread. Null before start-up, or when there's
+     * no block there (its chunk isn't loaded).
+     */
+    public record Guarded(boolean locked, boolean secured, boolean trapped) {
+    }
+
+    public static Guarded guarded(String world, int x, int y, int z) {
+        if (world == null || CustomAffordancesPlugin.call(a -> a) == null) return null;
+        customaffordances.hytale.Actors.Guard g = customaffordances.hytale.Actors.guard(world, x, y, z);
+        return g == null ? null : new Guarded(g.locked(), g.secured(), g.trapped());
     }
 
     /**

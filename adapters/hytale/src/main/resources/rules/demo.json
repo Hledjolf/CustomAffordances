@@ -2,27 +2,342 @@
   "_comment": "Demonstration rules: rules written on the spot, each with a short name, so a playtest plan binds one with a run: line and nobody types a rule. /affordances bind <name> [me | for <player>...]. Loaded only when the setting demo_rules is on: on in dev builds, off in releases.",
   "demos": {
     "demo_search": {
-      "verb": { "id": "search", "hold_seconds": 2 },
-      "message": "You find a note tucked underneath.",
-      "limits": { "depletion": "per_character" },
-      "outcomes": [ { "weight": 1, "outcome": "Hledjolf:CustomAffordances/loot", "args": { "list": "customaffordances:samples/demo_note", "to": "actor" } } ]
+      "verb": {
+        "id": "search",
+        "hold_seconds": 2
+      },
+      "message": "Nothing tucked underneath.",
+      "limits": {
+        "depletion": "per_character"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/loot",
+          "args": {
+            "list": "customaffordances:samples/demo_find",
+            "to": "actor"
+          }
+        }
+      ]
     },
     "demo_search_alone": {
-      "verb": { "id": "search", "hold_seconds": 2 },
+      "verb": {
+        "id": "search",
+        "hold_seconds": 2
+      },
       "message": "A loose board. Behind it, nothing but dust.",
-      "limits": { "depletion": "per_character" },
+      "limits": {
+        "depletion": "per_character"
+      },
       "alone": true
     },
     "demo_flower_key": {
-      "verb": { "id": "unlock" },
-      "match": { "held": ["Plant_Flower_*"] },
-      "when": [ { "type": "customaffordances.locked" } ],
-      "outcomes": [ { "weight": 1, "outcome": "Hledjolf:CustomAffordances/unlock" } ]
+      "verb": {
+        "id": "unlock"
+      },
+      "match": {
+        "held": [
+          "Plant_Flower_*"
+        ]
+      },
+      "when": [
+        {
+          "type": "customaffordances.locked"
+        }
+      ],
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/unlock"
+        }
+      ]
     },
     "demo_words": {
-      "verb": { "id": "read", "hold_seconds": 1 },
+      "verb": {
+        "id": "read",
+        "hold_seconds": 1
+      },
       "message": "server.items.Food_Bread.name",
       "alone": true
+    },
+    "tavern_wipe": {
+      "alone": true,
+      "verb": {
+        "id": "wipe"
+      },
+      "match": {
+        "held": [
+          "Ingredient_Fabric_Scrap_Linen"
+        ]
+      },
+      "limits": {
+        "cooldown_seconds": 60,
+        "cooldown_per": "block"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "You wipe the counter down. It gleams."
+          },
+          "mark": {
+            "cue": "glint",
+            "seconds": 2.5,
+            "for": "all"
+          }
+        }
+      ]
+    },
+    "tavern_shelve": {
+      "verb": {
+        "id": "store"
+      },
+      "match": {
+        "held": [
+          "Plant_Fruit_*",
+          "Plant_Crop_*"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/store",
+          "args": {
+            "slots": [
+              {
+                "id": "a",
+                "max": 3,
+                "stacks": 1
+              },
+              {
+                "id": "b",
+                "max": 3,
+                "stacks": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "tavern_take": {
+      "verb": {
+        "id": "take"
+      },
+      "match": {
+        "held": [
+          "empty"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/retrieve"
+        }
+      ]
+    },
+    "tavern_dress": {
+      "verb": {
+        "id": "store"
+      },
+      "match": {
+        "held": [
+          "Plant_Fruit_*"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/store",
+          "args": {
+            "full": "trade",
+            "slots": [
+              {
+                "id": "top",
+                "max": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "tavern_pedestal": {
+      "verb": {
+        "id": "store"
+      },
+      "match": {
+        "held": [
+          "Deco_Tankard",
+          "Plant_Fruit_*",
+          "Plant_Crop_*"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/store"
+        }
+      ]
+    },
+    "tavern_trap": {
+      "verb": {
+        "id": "apply"
+      },
+      "trigger": "third",
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/arm",
+          "args": {
+            "outcome": "Hledjolf:CustomAffordances/damage",
+            "args": {
+              "amount": 2
+            },
+            "on": "take",
+            "once": false,
+            "unless": {
+              "type": "customaffordances.holds",
+              "min": 1
+            }
+          }
+        }
+      ]
+    },
+    "tavern_serve": {
+      "alone": true,
+      "verb": {
+        "id": "serve"
+      },
+      "match": {
+        "held": [
+          "#table_setting"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/set_above",
+          "args": {
+            "block": "held"
+          }
+        }
+      ]
+    },
+    "tavern_clear": {
+      "alone": true,
+      "verb": {
+        "id": "clear"
+      },
+      "match": {
+        "held": [
+          "empty"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/clear_above",
+          "args": {
+            "to": "actor"
+          }
+        }
+      ]
+    },
+    "swap_shelf": {
+      "trigger": "third",
+      "verb": {
+        "id": "apply",
+        "label": "Swap"
+      },
+      "match": {
+        "held": [
+          "*Bookshelf*",
+          "*Bookcase*"
+        ]
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/change_block",
+          "args": {
+            "to": "held"
+          }
+        }
+      ]
+    },
+    "turn_block": {
+      "trigger": "third",
+      "verb": {
+        "id": "rotate"
+      },
+      "match": {
+        "held": "empty"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "Hledjolf:CustomAffordances/change_block",
+          "args": {
+            "turn": 1
+          }
+        }
+      ]
+    },
+    "step_plate": {
+      "trigger": "contact",
+      "from": "top",
+      "verb": {
+        "id": "step_on"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "Something clicks underfoot."
+          }
+        }
+      ]
+    },
+    "walk_into": {
+      "trigger": "contact",
+      "from": "inside",
+      "verb": {
+        "id": "step_on",
+        "label": "Walk into"
+      },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": {
+            "text": "You wade right through it."
+          }
+        }
+      ]
+    },
+    "look_sparkle": {
+      "alone": true,
+      "sparkle": true,
+      "trigger": "third",
+      "verb": { "id": "search" },
+      "outcomes": [
+        { "weight": 1, "outcome": "message", "args": { "text": "Nothing here but the sparkle." } }
+      ]
+    },
+    "look_offer": {
+      "alone": true,
+      "verb": { "id": "pray", "label": "Offer", "hold_seconds": 2 },
+      "match": { "held": ["Ingredient_Fabric_Scrap_Linen"] },
+      "outcomes": [
+        {
+          "weight": 1,
+          "outcome": "message",
+          "args": { "text": "Your offering is accepted." },
+          "mark": { "cue": "glow", "seconds": 20, "for": "all" }
+        }
+      ]
     }
   }
 }

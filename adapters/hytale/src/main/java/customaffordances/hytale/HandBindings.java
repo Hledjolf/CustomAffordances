@@ -43,6 +43,8 @@ final class HandBindings {
         long made;
         /** Who bound it (the operator's UUID), or null. */
         String by;
+        /** Which cells of a tall block it answers on: "base", "upper", or null for the whole block. */
+        String cell;
 
         Record(String world, int x, int y, int z, String type, String ruleId, Map<String, Object> inline, String demo, List<String> audience, List<String> names) {
             this.world = world;
@@ -68,6 +70,7 @@ final class HandBindings {
 
         String describe() {
             return (inscription ? "an inscription" : ruleId != null ? ruleId : demo != null ? "the demonstration rule " + demo : "a rule written on the spot") + " at " + x + " " + y + " " + z + " (" + type + ")"
+                + (cell == null ? "" : ", on its " + (cell.equals("base") ? "lowest cells" : "upper cells"))
                 + (names == null ? ", for everyone" : ", for " + String.join(", ", names));
         }
     }
@@ -103,9 +106,16 @@ final class HandBindings {
     /** Binds; returns what to tell the operator. The caller re-applies the patch, which may wait. */
     static String bind(World w, int x, int y, int z, String type, String ruleId, Map<String, Object> inline, String demo, List<String> audience, List<String> names,
         String by) {
+        return bind(w, x, y, z, type, ruleId, inline, demo, audience, names, by, null);
+    }
+
+    /** As above, on some cells of a tall block only ({@code "base"}, {@code "upper"}; null: the whole block). */
+    static String bind(World w, int x, int y, int z, String type, String ruleId, Map<String, Object> inline, String demo, List<String> audience, List<String> names,
+        String by, String cell) {
         Engine.ports().see(w);
         Record r = new Record(w.getName(), x, y, z, type, ruleId, inline, demo, audience, names);
         r.by = by;
+        r.cell = cell;
         return add(w, r, "bound ");
     }
 
@@ -116,7 +126,7 @@ final class HandBindings {
         boolean replaced = false;
         synchronized (RECORDS) {
             for (Record o : new ArrayList<>(RECORDS)) {
-                if (o.world.equals(r.world) && o.x == r.x && o.y == r.y && o.z == r.z && sameRule(o, r)) {
+                if (o.world.equals(r.world) && o.x == r.x && o.y == r.y && o.z == r.z && sameRule(o, r) && java.util.Objects.equals(o.cell, r.cell)) {
                     RECORDS.remove(o);
                     if (o.handle != null) Engine.run(a -> a.bindings().release(o.handle, "replaced"));
                     forgetCounts(o);
@@ -126,7 +136,7 @@ final class HandBindings {
             RECORDS.add(r);
         }
         save(w.getName());
-        // Section 34: on a chest or door the binding stands but won't answer; the operator hears why, as the log does.
+        // On a chest or door the verb is on Ctrl+F: the operator hears so, as the log does.
         String note = Engine.call(a -> a.bindings().note(r.handle));
         return verb + r.describe() + " (" + r.handle + ")" + (replaced ? ", in place of the one there" : "")
             + (note == null ? "" : ". But " + note);
@@ -141,9 +151,15 @@ final class HandBindings {
 
     /** {@code /affordances inscribe <text>}: words on a block, for everyone, saved like any binding by hand. */
     static String inscribe(World w, int x, int y, int z, String type, String text) {
+        return inscribe(w, x, y, z, type, text, null);
+    }
+
+    /** As above, read only on some cells of a tall block ({@code "base"}: a statue's plinth; null: anywhere on it). */
+    static String inscribe(World w, int x, int y, int z, String type, String text, String cell) {
         Engine.ports().see(w);
         Record r = new Record(w.getName(), x, y, z, type, null, Inscriptions.rule(text), null, null, null);
         r.inscription = true;
+        r.cell = cell;
         return add(w, r, "inscribed: ");
     }
 
@@ -152,7 +168,7 @@ final class HandBindings {
         List<String> out = new ArrayList<>();
         synchronized (RECORDS) {
             for (Record r : new ArrayList<>(RECORDS)) {
-                if (r.inscription && r.world.equals(world) && r.x == x && r.y == y && r.z == z) {
+                if (r.inscription && on(r, world, x, y, z)) {
                     RECORDS.remove(r);
                     if (r.handle != null) Engine.run(a -> a.bindings().release(r.handle));
                     out.add("removed " + r.describe());
@@ -163,15 +179,29 @@ final class HandBindings {
         return out;
     }
 
+    /**
+     * True if the record is on the block at this position: there, or (saved before bindings named a block's base) on
+     * another cell of the block whose base this is. On the world thread.
+     */
+    private static boolean on(Record r, String world, int x, int y, int z) {
+        if (!r.world.equals(world)) return false;
+        if (r.x == x && r.y == y && r.z == z) return true;
+        if (Math.abs(r.x - x) > 3 || Math.abs(r.y - y) > 3 || Math.abs(r.z - z) > 3) return false;
+        World w = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(world);
+        if (w == null || !w.isInThread()) return false;
+        org.joml.Vector3i b = Marks.baseCell(w.getChunkStore(), r.x, r.y, r.z);
+        return b.x == x && b.y == y && b.z == z;
+    }
+
     /** Binds a record in the core; null, or why not. */
     private static String activate(Record r) {
         try {
-            Selector s = Selector.atType(r.target());
+            Selector s = Selector.atType(r.target()).withCell(r.cell);
             if (r.made <= 0) r.made = System.currentTimeMillis();
             Long cut = r.made;
             Map<String, Object> rule = r.inline;
             if (rule != null && !r.inscription) {
-                // Its counts outlast the new handle each start gets, so "once per player" holds across a restart (section 36).
+                // Its counts outlast the new handle each start gets, so "once per player" holds across a restart.
                 rule = new java.util.LinkedHashMap<>(rule);
                 rule.put(customaffordances.core.engine.Affordances.KEEP_COUNTS_AS, r.countsKey());
             }
@@ -196,7 +226,7 @@ final class HandBindings {
         List<String> out = new ArrayList<>();
         synchronized (RECORDS) {
             for (Record r : new ArrayList<>(RECORDS)) {
-                if (r.world.equals(world) && r.x == x && r.y == y && r.z == z) {
+                if (on(r, world, x, y, z)) {
                     RECORDS.remove(r);
                     if (r.handle != null) Engine.run(a -> a.bindings().release(r.handle));
                     forgetCounts(r);
@@ -239,6 +269,7 @@ final class HandBindings {
                     r.inscription = Boolean.TRUE.equals(m.get("inscription"));
                     if (m.get("made") instanceof Number) r.made = ((Number) m.get("made")).longValue();
                     if (m.get("by") instanceof String) r.by = (String) m.get("by");
+                    if ("base".equals(m.get("cell")) || "upper".equals(m.get("cell"))) r.cell = (String) m.get("cell");
                     String err = activate(r);
                     if (err != null) out.add("WARNING binding by hand " + r.describe() + ": " + err);
                     RECORDS.add(r); // kept even if its rule is gone: it comes back when the rule does
@@ -277,6 +308,7 @@ final class HandBindings {
                 if (r.inscription) m.put("inscription", true);
                 if (r.made > 0) m.put("made", r.made);
                 if (r.by != null) m.put("by", r.by);
+                if (r.cell != null) m.put("cell", r.cell);
                 if (r.audience != null) m.put("audience", new ArrayList<Object>(r.audience));
                 if (r.names != null) m.put("names", new ArrayList<Object>(r.names));
                 list.add(m);

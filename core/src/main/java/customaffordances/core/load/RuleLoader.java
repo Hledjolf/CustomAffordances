@@ -44,17 +44,14 @@ public final class RuleLoader {
     static final Map<String, String> NOT_YET = new LinkedHashMap<>();
 
     static {
-        NOT_YET.put("effect:transform", "1.1 (changing the target in place)");
-        NOT_YET.put("action:apply", "1.1 (a held item applied to a target)");
-        NOT_YET.put("trigger:contact", "1.1 (walking into a target)");
         NOT_YET.put("effect:replace", "1.1 (swapping one action for another)");
     }
 
-    static final Set<String> RULE_KEYS = keys("schema", "id", "alone", "sparkle", "list_holdings", "action", "effect", "match", "trigger", "verb", "when", "priority", "limits",
+    static final Set<String> RULE_KEYS = keys("schema", "id", "alone", "sparkle", "list_holdings", "action", "effect", "match", "trigger", "from", "verb", "when", "priority", "limits",
         "contents", "outcomes", "message");
-    static final Set<String> MATCH_KEYS = keys("kind", "families", "ids", "held", "target", "placing");
+    static final Set<String> MATCH_KEYS = keys("kind", "families", "not_families", "ids", "held", "target", "placing", "state", "cell");
     static final Set<String> VERB_KEYS = keys("id", "label", "hold_seconds", "interruptible", "consumes_held", "cue");
-    static final Set<String> LIMIT_KEYS = keys("depletion", "recover_seconds", "cooldown_seconds");
+    static final Set<String> LIMIT_KEYS = keys("depletion", "recover_seconds", "cooldown_seconds", "cooldown_per");
     static final Set<String> CONTENTS_KEYS = keys("share");
     static final Set<String> ROW_KEYS = keys("weight", "outcome", "args", "when", "once", "mark", "bonus");
 
@@ -106,7 +103,7 @@ public final class RuleLoader {
     /** The format a mod's files are in, and this mod's own id. */
     public static final String FORMAT = "customaffordances.rules";
     public static final String OWN_MOD = "Hledjolf:CustomAffordances";
-    /** This mod's own pack: its lists keep the names they had (customaffordances:samples/junk; section 29). */
+    /** This mod's own pack: its lists keep the names they had (customaffordances:samples/junk). */
     public static final String OWN_PACK = "samples";
 
     /** The pack a mod's lists are named for: this mod's is {@code samples}, any other's its id. */
@@ -147,7 +144,7 @@ public final class RuleLoader {
     }
 
     /**
-     * One entry of the verb table (section 14, "Verbs that may part ways later"):
+     * One entry of the verb table ("Verbs that may part ways later"):
      * {@code "study": {"label": "Study", "is": "examine"}}. {@code is} means "for now, treat as": one level, no chains.
      */
     public static final class VerbEntry {
@@ -305,6 +302,13 @@ public final class RuleLoader {
                     ok = false;
                 }
             }
+            for (String f : r.match.notFamilies) {
+                if (!families.containsKey(f)) {
+                    issues.add(new Issue(Issue.Level.ERROR, file, ptr + "/match/not_families", "rule " + r.id + " names the family \"" + f
+                        + "\", which no families file defines"));
+                    ok = false;
+                }
+            }
             for (String h : r.match.held) {
                 if (h.startsWith("#") && !itemFamilies.containsKey(h.substring(1))) {
                     issues.add(new Issue(Issue.Level.ERROR, file, ptr + "/match/held", "rule " + r.id + " names the item family \"" + h
@@ -332,7 +336,7 @@ public final class RuleLoader {
                                     Map<String, VerbEntry> verbs, Map<String, ListDef> lists, Map<String, String> cues, List<String[]> additions,
                                     List<Rule> candidates, List<String> candidateFamilies, List<Issue> issues) {
         Reader top = new Reader(src.name, "", m, issues);
-        top.allow(keys("format", "format_version", "_comment", "rules", "families", "item_families", "verbs", "lists", "cues"));
+        top.allow(keys("format", "format_version", "_comment", "rules", "families", "item_families", "verbs", "lists", "cues", "boxes"));
         if (!FORMAT.equals(m.get("format"))) top.error("/format", "the format is " + FORMAT);
         Object fv = m.get("format_version");
         if (!(fv instanceof String) || !(fv.equals("1.0") || ((String) fv).startsWith("1."))) top.error("/format_version", "this build reads format_version 1.0");
@@ -360,7 +364,7 @@ public final class RuleLoader {
                 List<String> pats = fr.stringList("ids");
                 String addsTo = fr.string("adds_to", false);
                 for (String p : pats) if (p.startsWith("#")) fr.error("/ids", "a family lists id patterns, not other families");
-                if (pats.isEmpty()) fr.error("/ids", "a family needs ids");
+                // An empty family is one packs fill with adds_to.
                 if (addsTo != null && (addsTo.indexOf('/') < 0 || !isFamilyRef(addsTo))) fr.error("/adds_to", "adds_to is another family's full id (<mod>/<name>)");
                 if (!fr.ok) continue;
                 String id = familyId(src.mod, e.getKey());
@@ -419,13 +423,29 @@ public final class RuleLoader {
             }
         }
         Object rl = m.get("rules");
+        // A box is shorthand for rules: its own are added after the file's, with pointers into "boxes".
+        List<Object> boxRules = new ArrayList<>();
+        List<String> boxPtrs = new ArrayList<>();
+        if (m.get("boxes") != null) {
+            if (!(m.get("boxes") instanceof Map)) issues.add(new Issue(Issue.Level.ERROR, src.name, "/boxes", "boxes is an object: name to a box"));
+            else for (Map.Entry<String, Object> e : asMap(m.get("boxes")).entrySet()) {
+                String ptr = "/boxes/" + Json.write(e.getKey());
+                for (Map<String, Object> br : boxRules(src.name, ptr, e.getKey(), e.getValue(), issues)) {
+                    boxRules.add(br);
+                    boxPtrs.add(ptr);
+                }
+            }
+        }
+        if (rl == null && !boxRules.isEmpty()) rl = new ArrayList<>();
         if (rl != null && !(rl instanceof List)) {
             issues.add(new Issue(Issue.Level.ERROR, src.name, "/rules", "rules is a list"));
         } else if (rl != null) {
-            List<?> list = (List<?>) rl;
+            List<Object> list = new ArrayList<>((List<?>) rl);
+            int own = list.size();
+            list.addAll(boxRules);
             for (int k = 0; k < list.size(); k++) {
                 Object o = list.get(k);
-                String ptr = "/rules/" + k;
+                String ptr = k < own ? "/rules/" + k : boxPtrs.get(k - own);
                 if (!(o instanceof Map)) {
                     issues.add(new Issue(Issue.Level.ERROR, src.name, ptr, "each rule is an object"));
                     continue;
@@ -487,8 +507,8 @@ public final class RuleLoader {
                 doc.put("rules", new ArrayList<Object>(List.of(c)));
                 prefix = "/rules/0";
             }
-            case "family", "item_family", "list" -> {
-                String place = kind.equals("family") ? "families" : kind.equals("item_family") ? "item_families" : "lists";
+            case "family", "item_family", "list", "box" -> {
+                String place = kind.equals("family") ? "families" : kind.equals("item_family") ? "item_families" : kind.equals("box") ? "boxes" : "lists";
                 Map<String, Object> one = new LinkedHashMap<>();
                 one.put(local, c);
                 doc.put(place, one);
@@ -523,10 +543,11 @@ public final class RuleLoader {
     private static void qualifyFamilies(Map<String, Object> rule, String mod) {
         if (!(rule.get("match") instanceof Map)) return;
         Map<String, Object> match = new LinkedHashMap<>(asMap(rule.get("match")));
-        if (match.get("families") instanceof List) {
+        for (String key : new String[] {"families", "not_families"}) {
+            if (!(match.get(key) instanceof List)) continue;
             List<Object> out = new ArrayList<>();
-            for (Object f : (List<?>) match.get("families")) out.add(f instanceof String ? familyId(mod, (String) f) : f);
-            match.put("families", out);
+            for (Object f : (List<?>) match.get(key)) out.add(f instanceof String ? familyId(mod, (String) f) : f);
+            match.put(key, out);
         }
         if (match.get("held") instanceof List) {
             List<Object> out = new ArrayList<>();
@@ -620,6 +641,143 @@ public final class RuleLoader {
 
     /** The loot outcome, whose {@code list} a pack may write by its short name. */
     static final String LOOT = "Hledjolf:CustomAffordances/loot";
+    /** The line a box says as it opens, so its opening is always a find. */
+    public static final String BOX_OPENED = "customaffordances.message.box_opened";
+    static final Set<String> BOX_KEYS = keys("blocks", "verb", "chance", "moves", "lets_out", "leaves", "says");
+
+    /**
+     * A box: a block that opens once, may let something out, and leaves something to search. Read as
+     * up to three rules, ids made from its name: {@code box_<name>_open} (and {@code box_<name>_open_restless} where
+     * something comes out, at a share of the boxes fixed by position), then {@code box_<name>_search} once it's open.
+     * Empty, with the errors in {@code issues}, if it's written wrong.
+     */
+    static List<Map<String, Object>> boxRules(String file, String ptr, String name, Object value, List<Issue> issues) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (!isName(name)) {
+            issues.add(new Issue(Issue.Level.ERROR, file, ptr, "a box's name is short: lower case letters, digits and _"));
+            return out;
+        }
+        if (!(value instanceof Map)) {
+            issues.add(new Issue(Issue.Level.ERROR, file, ptr, "a box is an object: blocks, verb, chance, moves, lets_out, leaves"));
+            return out;
+        }
+        Reader b = new Reader(file, ptr, asMap(value), issues);
+        b.allow(BOX_KEYS);
+        List<String> blocks = b.stringList("blocks");
+        if (blocks.isEmpty()) b.error("/blocks", "a box needs blocks: the block ids it's made of");
+        String verb = b.string("verb", false);
+        if (verb == null) verb = "open";
+        else if (!isName(verb)) b.error("/verb", "a verb is a plain word, got \"" + verb + "\"");
+        Map<String, Object> moves = step(b, "moves"), letsOut = step(b, "lets_out");
+        double chance = asMap(value).containsKey("chance") ? b.number("chance", 0, 0, 1) : letsOut != null ? 1 : 0;
+        if (letsOut == null && asMap(value).containsKey("chance")) b.error("/chance", "chance is how often something comes out: it needs lets_out");
+        Map<String, Object> leaves = b.object("leaves", false);
+        String list = null;
+        if (leaves != null) {
+            Reader lr = b.child("/leaves", leaves);
+            lr.allow(keys("list"));
+            list = lr.string("list", true);
+        }
+        String says = b.string("says", false);
+        if (!b.ok) return out;
+        String open = "box_" + name + "_open";
+        List<Object> ids = new ArrayList<>(blocks);
+        // The quiet opening, and the restless one where something comes out. A box opens once, for everyone.
+        for (int restless = 0; restless <= 1; restless++) {
+            if (restless == 1 ? chance <= 0 : chance >= 1) continue;
+            List<Object> steps = new ArrayList<>();
+            if (moves != null) steps.add(moves);
+            if (restless == 1) steps.add(letsOut);
+            steps.add(new LinkedHashMap<>(Map.of("outcome", "message", "args", new LinkedHashMap<>(Map.of("text", says != null ? says : BOX_OPENED)))));
+            List<Object> when = new ArrayList<>();
+            when.add(new LinkedHashMap<>(Map.of("type", "customaffordances.spent", "inverse", true))); // gone once it's open
+            if (chance > 0 && chance < 1) {
+                Map<String, Object> share = new LinkedHashMap<>();
+                share.put("type", "customaffordances.share");
+                share.put("share", chance);
+                share.put("salt", "box:" + name);
+                if (restless == 0) share.put("inverse", true);
+                when.add(share);
+            }
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", restless == 1 ? open + "_restless" : open);
+            r.put("action", "use");
+            r.put("effect", "offer");
+            r.put("match", new LinkedHashMap<>(Map.of("ids", ids)));
+            r.put("verb", new LinkedHashMap<>(Map.of("id", verb)));
+            r.put("when", when);
+            r.put("limits", new LinkedHashMap<>(Map.of("depletion", "per_world")));
+            r.put("outcomes", new ArrayList<>(List.of(new LinkedHashMap<>(Map.of("weight", 1L, "outcome", EACH,
+                "args", new LinkedHashMap<>(Map.of("steps", steps)))))));
+            out.add(r);
+        }
+        if (list != null) {
+            List<Object> opens = new ArrayList<>();
+            if (chance < 1) opens.add(open);
+            if (chance > 0) opens.add(open + "_restless");
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", "box_" + name + "_search");
+            r.put("action", "use");
+            r.put("effect", "offer");
+            r.put("match", new LinkedHashMap<>(Map.of("ids", ids)));
+            r.put("verb", new LinkedHashMap<>(Map.of("id", "search", "hold_seconds", 1.5)));
+            r.put("when", new ArrayList<>(List.of(new LinkedHashMap<>(Map.of("type", "customaffordances.spent", "rule", opens)))));
+            r.put("limits", new LinkedHashMap<>(Map.of("depletion", "per_world")));
+            r.put("outcomes", new ArrayList<>(List.of(new LinkedHashMap<>(Map.of("weight", 1L, "outcome", LOOT,
+                "args", new LinkedHashMap<>(Map.of("list", list)), "bonus", "customaffordances:find")))));
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** A box's {@code moves} or {@code lets_out}: {"outcome", "args"}, as a step of each; null if absent or wrong. */
+    private static Map<String, Object> step(Reader b, String key) {
+        Map<String, Object> m = b.object(key, false);
+        if (m == null) return null;
+        Reader sr = b.child("/" + key, m);
+        sr.allow(keys("outcome", "args"));
+        String o = sr.string("outcome", true);
+        if (o != null && !Text.isQualifiedId(o)) sr.error("/outcome", "an outcome is <Owner>:<Mod>/<name>, got \"" + o + "\"");
+        Map<String, Object> args = sr.object("args", false);
+        if (!sr.ok) return null;
+        Map<String, Object> st = new LinkedHashMap<>();
+        st.put("outcome", o);
+        st.put("args", args == null ? new LinkedHashMap<>() : args);
+        return st;
+    }
+
+    /** Several outcomes in one row (the engine's OUTCOME_EACH). */
+    static final String EACH = "Hledjolf:CustomAffordances/each";
+
+    /** An each row's steps: a list of {@code {outcome, args}}, nothing else in a step, and no each or consume_held in one. */
+    private static void checkEach(Reader or, Map<String, Object> args) {
+        Object st = args == null ? null : args.get("steps");
+        if (!(st instanceof List) || ((List<?>) st).isEmpty()) {
+            or.error("/args/steps", "each needs \"steps\": a list of {\"outcome\", \"args\"}");
+            return;
+        }
+        if (args.size() > 1) or.error("/args", "each takes only \"steps\"");
+        int k = 0;
+        for (Object o : (List<?>) st) {
+            String at = "/args/steps/" + k++;
+            if (!(o instanceof Map)) {
+                or.error(at, "a step is an object: {\"outcome\", \"args\"}");
+                continue;
+            }
+            Map<String, Object> sm = asMap(o);
+            for (String key : sm.keySet()) {
+                if (!key.equals("outcome") && !key.equals("args")) or.error(at + "/" + key, "a step has only outcome and args (weights and when belong to the rule's rows)");
+            }
+            Object so = sm.get("outcome");
+            if (!(so instanceof String)) or.error(at + "/outcome", "missing outcome");
+            else if (!so.equals("none") && !so.equals("message") && !Text.isQualifiedId((String) so)) {
+                or.error(at + "/outcome", "an outcome is \"none\", \"message\" or <Owner>:<Mod>/<name>, got \"" + so + "\"");
+            } else if (so.equals(EACH) || so.equals("Hledjolf:CustomAffordances/consume_held")) {
+                or.error(at + "/outcome", so + " can't be a step of each");
+            }
+            if (sm.containsKey("args") && !(sm.get("args") instanceof Map)) or.error(at + "/args", "args is an object");
+        }
+    }
 
     /**
      * A pack's place in a list id: its name, lower case, anything but letters, digits and _ made _; the
@@ -644,7 +802,21 @@ public final class RuleLoader {
         List<Object> rows = new ArrayList<>();
         boolean changed = false;
         for (Object o : (List<?>) ol) {
-            if (o instanceof Map && LOOT.equals(((Map<?, ?>) o).get("outcome")) && ((Map<?, ?>) o).get("args") instanceof Map) {
+            if (o instanceof Map && EACH.equals(((Map<?, ?>) o).get("outcome")) && ((Map<?, ?>) o).get("args") instanceof Map
+                && asMap(((Map<?, ?>) o).get("args")).get("steps") instanceof List) {
+                // Each step that names a loot list by its short name, too.
+                Map<String, Object> row = new LinkedHashMap<>(asMap(o));
+                Map<String, Object> args = new LinkedHashMap<>(asMap(row.get("args")));
+                Map<String, Object> wrapped = new LinkedHashMap<>();
+                wrapped.put("outcomes", args.get("steps"));
+                Map<String, Object> q = qualifyLists(wrapped, pack);
+                if (q != wrapped) {
+                    args.put("steps", q.get("outcomes"));
+                    row.put("args", args);
+                    o = row;
+                    changed = true;
+                }
+            } else if (o instanceof Map && LOOT.equals(((Map<?, ?>) o).get("outcome")) && ((Map<?, ?>) o).get("args") instanceof Map) {
                 Map<String, Object> row = new LinkedHashMap<>(asMap(o));
                 Map<String, Object> args = new LinkedHashMap<>(asMap(row.get("args")));
                 if (args.get("list") instanceof String && ((String) args.get("list")).indexOf(':') < 0 && !((String) args.get("list")).isEmpty()) {
@@ -775,8 +947,8 @@ public final class RuleLoader {
                 continue;
             }
             List<String> pats = strings(e.getValue());
-            if (pats == null || pats.isEmpty()) {
-                issues.add(new Issue(Issue.Level.ERROR, file, "/" + key + "/" + name, "a family is a non-empty list of id patterns"));
+            if (pats == null) { // an empty list is a family packs fill with adds_to
+                issues.add(new Issue(Issue.Level.ERROR, file, "/" + key + "/" + name, "a family is a list of id patterns"));
                 continue;
             }
             boolean nested = false;
@@ -809,15 +981,20 @@ public final class RuleLoader {
         if (id != null && !Text.isQualifiedId(id) && !(id.startsWith("default/") && id.length() > 8 && id.indexOf('/', 8) < 0))
             r.error("/id", "an id is <Owner>:<Mod>/<name>, got \"" + id + "\"");
 
-        Action action = r.choice("action", true, "action", "use", "break", "damage", "place", "apply") == null ? null
+        Action action = r.choice("action", true, "action", "use", "break", "damage", "place") == null ? null
             : Action.valueOf(r.last.toUpperCase());
-        Effect effect = r.choice("effect", true, "effect", "offer", "deny", "replace", "transform") == null ? null : Effect.valueOf(r.last.toUpperCase());
+        Effect effect = r.choice("effect", true, "effect", "offer", "deny") == null ? null : Effect.valueOf(r.last.toUpperCase());
         Trigger trigger = Trigger.PRIMARY;
         if (m.containsKey("trigger")) {
             String t = r.choice("trigger", false, "trigger", "primary", "second", "third", "contact");
             if (t != null) trigger = Trigger.valueOf(t.toUpperCase());
         }
         if (action != null && action != Action.USE && m.containsKey("trigger")) r.error("/trigger", "a trigger applies only to action \"use\"");
+        String from = null;
+        if (m.containsKey("from")) {
+            from = r.choice("from", false, "from", "top", "side", "inside", "any");
+            if (trigger != Trigger.CONTACT) r.error("/from", "from says which side of a block was touched: it applies only to trigger \"contact\"");
+        }
 
         // match
         Match match = null;
@@ -831,11 +1008,13 @@ public final class RuleLoader {
                 if (k != null) kind = Target.Kind.valueOf(k.toUpperCase());
             }
             List<String> fams = mr.stringList("families");
+            List<String> notFams = mr.stringList("not_families");
             List<String> ids = mr.stringList("ids");
             List<String> held = new ArrayList<>();
             boolean heldEmpty = false;
             Object hv = mm.get("held");
-            if ("empty".equals(hv)) {
+            // "empty" alone, or as the only entry of a list: nothing in hand.
+            if ("empty".equals(hv) || hv instanceof List && ((List<?>) hv).size() == 1 && "empty".equals(((List<?>) hv).get(0))) {
                 heldEmpty = true;
             } else if (hv instanceof List && ((List<?>) hv).isEmpty()) {
                 mr.error("/held", "an empty held list reads two ways: write \"empty\" for nothing in hand, or leave held out for anything");
@@ -852,12 +1031,23 @@ public final class RuleLoader {
             List<String> canon = new ArrayList<>();
             for (String f : fams) canon.add(familyId(null, f));
             fams = canon;
+            for (String f : notFams) if (!isFamilyRef(f)) mr.error("/not_families", "a family is a name (lower case letters, digits and _) or another mod's full id, got \"" + f + "\"");
+            List<String> notCanon = new ArrayList<>();
+            for (String f : notFams) notCanon.add(familyId(null, f));
+            notFams = notCanon;
             List<String> heldCanon = new ArrayList<>();
             for (String h : held) heldCanon.add(h.startsWith("#") ? "#" + familyId(null, h.substring(1)) : h);
             held = heldCanon;
             if (fams.isEmpty() && ids.isEmpty() && !bound) mr.error("", "match needs families, ids or \"target\": \"bound\"");
             if (!placing.isEmpty() && action != null && action != Action.PLACE) mr.error("/placing", "placing applies only to action \"place\"");
-            match = new Match(kind, fams, ids, held, heldEmpty, bound, placing);
+            String state = mr.string("state", false);
+            if (state != null && (state.isEmpty() || !state.chars().allMatch(ch -> Character.isLetterOrDigit(ch) || ch == '_'))) {
+                mr.error("/state", "a state is a name as the game writes it (letters, digits and _), got \"" + state + "\"");
+            }
+            if (state != null && action != null && action != Action.USE) mr.error("/state", "a state applies only to action \"use\"");
+            String cell = mr.choice("cell", false, "cell", Match.CELL_BASE, Match.CELL_UPPER, Match.CELL_ANY);
+            if (cell != null && action != null && action != Action.USE) mr.error("/cell", "a cell applies only to action \"use\"");
+            match = new Match(kind, fams, ids, held, heldEmpty, bound, placing, state, cell, notFams);
         }
 
         // verb
@@ -881,6 +1071,8 @@ public final class RuleLoader {
             if (Boolean.TRUE.equals(ch)) consumes = 1;
             else if (ch != null && !Boolean.FALSE.equals(ch)) consumes = (int) vr.integer("consumes_held", 0, 1, 1000000);
             if (effect == Effect.DENY) vr.error("", "a deny has no verb; its message says why");
+            if (trigger == Trigger.CONTACT && hold > 0) vr.error("/hold_seconds", "a touch can't be held; leave hold_seconds out");
+            if (trigger == Trigger.CONTACT && consumes > 0) vr.error("/consumes_held", "a touch takes nothing from the hand");
         }
 
         List<Object> when = r.list("when", false);
@@ -892,6 +1084,7 @@ public final class RuleLoader {
         // limits
         Depletion depletion = Depletion.NONE;
         double recover = 0, cooldown = 0;
+        boolean perBlock = false;
         Map<String, Object> lm = r.object("limits", false);
         if (lm != null) {
             Reader lr = r.child("/limits", lm);
@@ -902,6 +1095,10 @@ public final class RuleLoader {
             }
             recover = lr.number("recover_seconds", 0, 0, 1.0e9);
             cooldown = lr.number("cooldown_seconds", 0, 0, 1.0e9);
+            if (lm.containsKey("cooldown_per")) {
+                perBlock = "block".equals(lr.choice("cooldown_per", false, "cooldown_per", "character", "block"));
+                if (!lm.containsKey("cooldown_seconds")) lr.error("/cooldown_per", "cooldown_per needs cooldown_seconds");
+            }
             if (depletion == Depletion.RECOVERING && recover <= 0) lr.error("/recover_seconds", "depletion \"recovering\" needs recover_seconds > 0");
             if (depletion != Depletion.RECOVERING && lm.containsKey("recover_seconds")) lr.error("/recover_seconds", "recover_seconds applies only to depletion \"recovering\"");
         }
@@ -932,6 +1129,7 @@ public final class RuleLoader {
                 or.error("/outcome", "an outcome is \"none\", \"message\" or <Owner>:<Mod>/<name>, got \"" + oid + "\"");
             }
             Map<String, Object> args = or.object("args", false);
+            if (EACH.equals(oid)) checkEach(or, args);
             List<Object> rw = or.list("when", false);
             boolean once = false;
             if (asMap(o).containsKey("once")) {
@@ -962,7 +1160,7 @@ public final class RuleLoader {
         if (effect == Effect.OFFER && m.containsKey("outcomes") && ol.isEmpty()) r.error("/outcomes", "an offer needs at least one outcome row (\"none\" is one)");
 
         String message;
-        if (m.get("message") instanceof List) { // several lines, shown one by one (an inscription: section 28)
+        if (m.get("message") instanceof List) { // several lines, shown one by one (an inscription)
             StringBuilder lines = new StringBuilder();
             for (Object o : (List<?>) m.get("message")) {
                 if (!(o instanceof String) || ((String) o).isEmpty() || ((String) o).indexOf('\n') >= 0) {
@@ -981,12 +1179,15 @@ public final class RuleLoader {
         boolean sparkle = r.bool("sparkle", false);
         boolean listHoldings = r.bool("list_holdings", false);
         if (!r.ok) return null;
-        return new Rule(id, file, action, effect, match, trigger, verbId, label, hold, interruptible, consumes, when, priority, depletion, recover,
+        Rule built = new Rule(id, file, action, effect, match, trigger, verbId, label, hold, interruptible, consumes, when, priority, depletion, recover,
             cooldown, share, rows, message, cue, alone, sparkle, listHoldings);
+        built.cooldownPerBlock = perBlock;
+        built.from = from;
+        return built;
     }
 
     /**
-     * A rule written on the spot for one binding: the JSON of section 2, where everything but
+     * A rule written on the spot for one binding: the rule format's JSON, where everything but
      * the verb may be left out. It's a bound offer on use, with one "none" row if it has no outcomes (it just
      * completes, and its owner acts on the event). Returns null with the issues if it doesn't load.
      */
@@ -1140,6 +1341,10 @@ public final class RuleLoader {
                     last = v;
                     return v;
                 }
+            }
+            if (field.equals("effect") && v.equals("transform") || field.equals("action") && v.equals("apply")) {
+                error("/" + k, field + " \"" + v + "\" isn't used: write an offer on use whose outcome is Hledjolf:CustomAffordances/change_block");
+                return null;
             }
             error("/" + k, "unknown " + field + " \"" + v + "\"; expected one of " + String.join(", ", allowed));
             return null;

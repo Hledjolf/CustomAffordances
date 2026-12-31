@@ -10,7 +10,7 @@ import org.bson.json.JsonWriterSettings;
 
 /**
  * An item stack as text and back, whole: the game's own codec (id, count, durability, quality, metadata), written as
- * extended JSON so number types survive (section 26, "Holdings"). Our world state keeps the text as it is
+ * extended JSON so number types survive ("Holdings"). Our world state keeps the text as it is
  * and never re-reads its numbers.
  */
 @SuppressWarnings("deprecation") // the game marks the plain codec calls and getMetadata deprecated, with no replacement yet

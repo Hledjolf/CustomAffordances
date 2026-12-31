@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * this looks at every block a binding names by position ({@code at}, {@code atType}), in chunks that are loaded, and
  * announces a change it didn't hear about: {@code environment} if the block is gone, {@code type_changed} if another
  * stands there. The facing is the one last seen.</li>
+ * <li><b>What this mod set on a furnishing</b> (a mug on a table) goes when the furnishing is gone without a break event:
+ * a quest taking its table back, a command, an explosion.</li>
  * <li><b>Not seen:</b> a change in a chunk that isn't loaded, undone before the chunk loads again; and a binding by
  * description, which names no block until one is used.</li>
  * </ul>
@@ -86,6 +88,15 @@ final class LossWatch {
 
     private static void tick() {
         ticks++;
+        Map<String, Set<String>> setOn = Engine.call(a -> a.furnishingsSetOn());
+        if (setOn != null) {
+            for (Map.Entry<String, Set<String>> e : setOn.entrySet()) {
+                World w = Universe.get().getWorld(e.getKey());
+                if (w == null) continue;
+                Engine.ports().see(w); // the record may be of an earlier world by this name
+                w.execute(() -> Above.furnishingsGone(w, e.getValue()));
+            }
+        }
         List<Bindings.Binding> active = Engine.call(a -> a.bindings().active());
         if (active == null) return;
         Map<String, List<int[]>> byWorld = new java.util.HashMap<>();

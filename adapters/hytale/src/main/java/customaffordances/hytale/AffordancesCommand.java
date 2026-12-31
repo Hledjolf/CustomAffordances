@@ -23,15 +23,15 @@ import org.joml.Vector3i;
  * <li>{@code status}: rules, patched types, what waits for an empty server, settings;</li>
  * <li>{@code reload}: reads the rules again, which apply at once; a change to which blocks answer F, their prompt
  *     or their hold waits for an empty server;</li>
- * <li>{@code allow-built locks|traps on|off}: locks or traps on blocks players placed (off by default: section 9);</li>
- * <li>{@code allow-pick player-locks on|off}: picking locks players put on (off by default: section 15);</li>
- * <li>{@code sparkles on|off}: easy-mode sparkles (off by default: section 16);</li>
+ * <li>{@code allow-built locks|traps on|off}: locks or traps on blocks players placed (off by default);</li>
+ * <li>{@code allow-pick player-locks on|off}: picking locks players put on (off by default);</li>
+ * <li>{@code sparkles on|off}: easy-mode sparkles (off by default);</li>
  * <li>{@code bind <rule id | short name | {rule}> [[for] <player | me>...]}, {@code unbind}, {@code bindings}: binding
  *     by hand, on the block you're looking at;</li>
- * <li>{@code demos}: the demonstration rules a short name binds (section 27; dev builds);</li>
+ * <li>{@code demos}: the demonstration rules a short name binds (dev builds);</li>
  * <li>{@code inscribe <text>}: words on the block you're looking at, read by anyone, again and again; with no text,
  *     removes them;</li>
- * <li>{@code placed-finds on|off}: blocks players placed give general finds and lore too (off: section 28; test worlds);</li>
+ * <li>{@code placed-finds on|off}: blocks players placed give general finds and lore too (off; test worlds);</li>
  * <li>{@code release-all}: every locked or trapped chest and door back to its plain type, keeping the records, before
  *     the mod is removed.</li>
  * </ul>
@@ -98,7 +98,9 @@ final class AffordancesCommand extends CommandBase {
             out.add("blocks players placed give finds and lore: " + w[1]);
         } else if (w[0].equals("inscribe")) {
             String text = Plain.rest(input, "inscribe");
-            onInscribe(ctx, text);
+            String cell = cellWord(text);
+            if (cell != null) text = text.substring(text.indexOf(' ') < 0 ? text.length() : text.indexOf(' ') + 1).trim();
+            onInscribe(ctx, text, cell);
             return;
         } else if (w[0].equals("release-all") && w.length == 1) {
             // It waits on world threads (and may load chunks), so it runs on its own and answers when done.
@@ -138,6 +140,19 @@ final class AffordancesCommand extends CommandBase {
         List<String> audience = null, names = null;
         String demoName = null;
         boolean nearWanted = false;
+        // "@base" or "@upper" anywhere after the rule: on a tall block's lowest cells, or the cells above them.
+        String cellWanted = null;
+        if (input != null) {
+            String[] words = input.trim().split("\\s+");
+            StringBuilder kept = new StringBuilder();
+            for (String word : words) {
+                String c = cellWord(word);
+                if (c != null) cellWanted = c;
+                else kept.append(kept.length() == 0 ? "" : " ").append(word);
+            }
+            if (cellWanted != null) input = kept.toString();
+        }
+        final String cellOf = cellWanted;
         if (input != null) {
             parsed = Plain.splitBind(input);
             if (parsed == null) {
@@ -170,10 +185,12 @@ final class AffordancesCommand extends CommandBase {
             if (parsed[0].startsWith("{")) {
                 try {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> m = (Map<String, Object>) Json.parse(parsed[0]);
+                    Map<String, Object> m = (Map<String, Object>) Json.parse(Plain.restoreColons(parsed[0]));
                     inline = m;
                 } catch (RuntimeException e) {
-                    say(ctx, "that rule isn't JSON: " + e.getMessage());
+                    say(ctx, "that rule isn't JSON: " + e.getMessage() + ". The game changes a typed rule before it arrives:"
+                        + " a list inside a list is refused, and a backslash inside text is lost. A demonstration rule's name avoids typing one.");
+                    Engine.ports().say.accept("a rule typed with /affordances bind isn't JSON: " + e.getMessage() + "; as it arrived: " + parsed[0]);
                     return;
                 }
             }
@@ -242,7 +259,7 @@ final class AffordancesCommand extends CommandBase {
                 }
             }
             String msg = HandBindings.bind(world, at.x, at.y, at.z, type, rule == null ? args[0] : null, rule, dn, a2, n2,
-                ctx.sender() == null ? null : ctx.sender().getUuid().toString());
+                ctx.sender() == null ? null : ctx.sender().getUuid().toString(), cellOf);
             say(ctx, msg);
             for (String l : plugin.repatch()) say(ctx, l);
         });
@@ -253,7 +270,9 @@ final class AffordancesCommand extends CommandBase {
      * tuft in front of it).
      */
     static Vector3i lookedAt(Ref<EntityStore> ref) {
-        return TargetUtil.getTargetBlock(ref, b -> b != BlockType.EMPTY_ID && !seeThrough(b), REACH, ref.getStore());
+        Vector3i at = TargetUtil.getTargetBlock(ref, b -> b != BlockType.EMPTY_ID && !seeThrough(b), REACH, ref.getStore());
+        // A door's upper half is known by its lower one, where the game reports every press on it.
+        return at == null ? null : Marks.baseCell(ref.getStore().getExternalData().getWorld().getChunkStore(), at.x, at.y, at.z);
     }
 
     private static boolean seeThrough(int id) {
@@ -264,8 +283,18 @@ final class AffordancesCommand extends CommandBase {
             && bt.getMaterial() != com.hypixel.hytale.protocol.BlockMaterial.Solid;
     }
 
+    /**
+     * A leading {@code @base} or {@code @upper}: the words or the binding go on a tall block's lowest cells, or on the
+     * cells above them ({@code inscribe @base In memory of ...}). Null if the text doesn't start with one.
+     */
+    static String cellWord(String text) {
+        if (text == null) return null;
+        String first = text.trim().split("\\s+", 2)[0];
+        return first.equals("@base") ? "base" : first.equals("@upper") ? "upper" : null;
+    }
+
     /** inscribe: words on the block looked at, for everyone; no text removes them. */
-    private void onInscribe(CommandContext ctx, String text) {
+    private void onInscribe(CommandContext ctx, String text, String cell) {
         if (!ctx.isPlayer()) {
             say(ctx, "only a player can use this: it acts on the block you're looking at");
             return;
@@ -289,7 +318,7 @@ final class AffordancesCommand extends CommandBase {
                 say(ctx, "can't read that block");
                 return;
             }
-            say(ctx, HandBindings.inscribe(world, at.x, at.y, at.z, type, text));
+            say(ctx, HandBindings.inscribe(world, at.x, at.y, at.z, type, text, cell));
             for (String l : plugin.repatch()) say(ctx, l);
         });
     }
@@ -300,6 +329,9 @@ final class AffordancesCommand extends CommandBase {
 
     private static void say(CommandContext ctx, String s) {
         ctx.sendMessage(Message.raw("[CustomAffordances] " + s));
+        // The log keeps every answer too, so an operator's setup can be read back afterwards.
+        HytalePorts p = Engine.ports();
+        if (p != null) p.say.accept("/affordances answered " + (ctx.sender() == null ? "the console" : ctx.sender().getUsername()) + ": " + s);
     }
 
     private static boolean onOrOff(String s) {

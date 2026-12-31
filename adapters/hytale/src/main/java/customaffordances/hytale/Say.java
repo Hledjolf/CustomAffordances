@@ -83,13 +83,14 @@ final class Say {
             : Message.translation("customaffordances.message.on_shelf").param("items", items));
     }
 
-    /** One message; text of several lines (an inscription: section 28) goes line by line, each a key or text. */
+    /** One message; text of several lines (an inscription) goes line by line, each a key or text. */
     static void to(PlayerRef p, String keyOrText) {
         if (p == null || keyOrText == null || keyOrText.isEmpty()) return;
-        if (keyOrText.indexOf('\n') < 0 || keyOrText.indexOf(PARAM) >= 0) {
+        if (keyOrText.indexOf('\n') < 0) {
             p.sendMessage(message(keyOrText));
             return;
         }
+        // Several lines (a rule's text, or the steps of each): one message each; a key with its items is one line.
         for (String line : keyOrText.split("\n")) if (!line.isEmpty()) p.sendMessage(message(line));
     }
 

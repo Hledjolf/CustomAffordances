@@ -50,13 +50,20 @@ final class Patch {
     /** Types we patched: our Use runs their hold and resolve. */
     private static volatile Set<String> ours = Collections.emptySet();
     /**
+     * States we patched, as "type|state": our Use runs there, and the type's other states keep theirs (an opened
+     * coffin is searched; a shut one still opens).
+     */
+    private static volatile Set<String> oursStates = Collections.emptySet();
+    /** A target's key for our Use in one of the type's states (the plain type's keys are "Use" and "hint"). */
+    static final String STATE_KEY = "State.";
+    /**
      * Types given a {@link #SECURED} state: chests and doors keep their own Use, and a locked
      * or trapped one is switched to the state, which carries our Use and its hold.
      */
     private static volatile Set<String> secured = Collections.emptySet();
     /** The state a locked or trapped own-Use block is switched to. */
     static final String SECURED = "Secured";
-    /** The hold a secured block runs (section 21: one hold for picking and disarming). */
+    /** The hold a secured block runs (one hold for picking and disarming). */
     static final int SECURED_HOLD_MS = 3000;
     /** What each patched type was given: {"Use": root id, "hint": key}. */
     private static volatile Map<String, Map<String, String>> targets = Collections.emptyMap();
@@ -71,6 +78,12 @@ final class Patch {
     /** The time of the last pack event not ours; the worker re-applies once events have been quiet for QUIET_MS. */
     private static volatile long lastEvent;
     private static Thread worker;
+    /** The file each item of the current overlay was copied from. Another one on top of it since: the copy is out of date. */
+    private static volatile Map<String, Path> copied = Collections.emptyMap();
+    /** How often a pack is written over again because another pack came in while it was being written. */
+    private static final int REDO_CAP = 4;
+    /** For the self-test: run once, after a pack is written and before it's registered. */
+    static volatile Runnable beforeRegister;
     static final long QUIET_MS = 1000;
     /** After a pack change, how long joins are turned away while it settles (7 s seen). */
     static final long SETTLE_MS = 10_000;
@@ -88,12 +101,44 @@ final class Patch {
      * never wait for a write (the first joint run deadlocked on exactly that).
      */
     private static final Object WRITE_LOCK = new Object(), WORKER_LOCK = new Object();
+    /**
+     * Block types another mod will bind rules to once this one has started (a test fixture's furnishings): they get our
+     * Use from the first overlay, so a binding made after start-up answers F at once, with no wait for an empty server.
+     */
+    static final Set<String> AT_START = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The types the loaded rules answer, and the ones asked for at start that exist. */
+    static List<String> answering(List<String> all, List<String> answer) {
+        if (AT_START.isEmpty()) return answer;
+        Set<String> out = new LinkedHashSet<>(answer);
+        for (String id : AT_START) if (all.contains(id)) out.add(id);
+        return new ArrayList<>(out);
+    }
 
     private Patch() {
     }
 
     static boolean isOurs(String typeId) {
         return ours.contains(typeId);
+    }
+
+    /** True if this placed block type is a state we gave our Use (the opened coffin), not its type's plain state. */
+    static boolean isOursState(BlockType bt) {
+        String st = state(bt);
+        return st != null && oursStates.contains(base(bt) + "|" + st);
+    }
+
+    /** The state of a placed block type as the game names it ("Open"), or null for the plain type. */
+    static String state(BlockType bt) {
+        String id = bt == null ? null : bt.getId();
+        if (id == null || !id.startsWith("*")) return null;
+        int s = id.indexOf("_State_Definitions_");
+        return s > 1 ? id.substring(s + "_State_Definitions_".length()) : null;
+    }
+
+    /** How many states we gave our Use. */
+    static int patchedStateCount() {
+        return oursStates.size();
     }
 
     static int patchedCount() {
@@ -130,7 +175,7 @@ final class Patch {
 
     /**
      * True if the type answers F with a Use of its own that isn't ours (a chest, a door, a bench, a coffin): a bound
-     * verb isn't offered there in 1.0.0. A type this mod patched is never one.
+     * verb there is offered on Ctrl+F. A type this mod patched is never one.
      */
     static boolean nativeUse(String typeId) {
         if (typeId == null || typeId.isEmpty() || EVER_OURS.contains(typeId) || ours.contains(typeId)) return false;
@@ -155,6 +200,18 @@ final class Patch {
         if (pk.interactions == null) return false;
         for (var k : pk.interactions.keySet()) if (k.name().equals("Use")) return true;
         return false;
+    }
+
+    /** The prompt of a type nothing answers on yet: a key whose text is one non-breaking space, since the game skips an empty value. */
+    static final String QUIET_HINT = "customaffordances.interactionHints.nothing";
+
+    /** True if the type is furniture or decoration that does nothing on any key and isn't picked by hand. */
+    static boolean quietType(String id, BlockType bt) {
+        if (bt == null || !id.startsWith("Furniture_") && !id.startsWith("Deco_")) return false;
+        if (bt.getItem() == null || bt.getBlockEntity() != null || bt.getGathering() != null && bt.getGathering().getHarvest() != null) return false;
+        if (ours.contains(id)) return true; // our own Use on it, from the overlay before
+        var pk = bt.toPacket();
+        return !hasOwnUse(bt) && (pk.interactions == null || pk.interactions.isEmpty());
     }
 
     /** The nearest shipped hold. */
@@ -193,7 +250,7 @@ final class Patch {
             all.addAll(targets.keySet());
             for (String id : all) if (!Objects.equals(p.get(id), targets.get(id))) n++;
         }
-        if (reapplyHeld) n = Math.max(n, unpatched().size());
+        if (reapplyHeld) n = Math.max(n, Math.max(unpatched().size(), outOfDate(copied).size()));
         return n;
     }
 
@@ -256,7 +313,7 @@ final class Patch {
         List<String> all = new ArrayList<>();
         for (String id : BlockType.getAssetMap().getAssetMap().keySet()) if (!id.startsWith("*")) all.add(id);
         Collections.sort(all);
-        List<String> answer = Engine.call(a -> a.typesToAnswer(all));
+        List<String> answer = answering(all, Engine.call(a -> a.typesToAnswer(all)));
         Map<String, Map<String, String>> t = new LinkedHashMap<>();
         int own = 0;
         for (String id : answer) {
@@ -285,14 +342,63 @@ final class Patch {
             t.put(id, Map.of("Use", "CustomAffordances_Use_" + ms, "hint", hint));
         }
         out.add(answer.size() + " block types answer a rule: " + t.size() + " to patch, " + own + " keep their own Use (verbs run from the press)");
+        // Rules on one state of a type (an opened coffin): our Use and prompt go on that state only.
+        Map<String, List<String>> states = Engine.call(a -> a.statesToAnswer(Target.Kind.BLOCK, all));
+        int nStates = 0;
+        for (var e : states.entrySet()) {
+            String id = e.getKey();
+            BlockType bt = BlockType.getAssetMap().getAsset(id);
+            if (bt == null) continue;
+            Map<String, String> entry = new LinkedHashMap<>(t.getOrDefault(id, Map.of()));
+            for (String st : e.getValue()) {
+                if (bt.getBlockKeyForState(st) == null) {
+                    out.add(id + ": no state " + st + "; the rule naming it has nothing to answer there");
+                    continue;
+                }
+                List<Rule> offers = Engine.call(a -> a.offersFor(Target.Kind.BLOCK, id, st, Trigger.PRIMARY));
+                Rule lead = offers.isEmpty() ? null : offers.get(0);
+                for (Rule r : offers) {
+                    if (r.match.held.isEmpty()) {
+                        lead = r;
+                        break;
+                    }
+                }
+                double hold = lead == null ? 1.0 : lead.holdSeconds;
+                String label = lead == null ? "use" : lead.label;
+                int ms = holdMs(hold);
+                if (Math.abs(ms - hold * 1000) > 1) out.add(id + " (" + st + "): hold " + hold + " s rounded to " + ms / 1000.0 + " s");
+                String slug = label.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+                String hint = knownHints.contains(slug) ? "customaffordances.interactionHints." + slug : "customaffordances.interactionHints.use";
+                entry.put(STATE_KEY + st + ".Use", "CustomAffordances_Use_" + ms);
+                entry.put(STATE_KEY + st + ".hint", hint);
+                nStates++;
+            }
+            if (!entry.isEmpty()) t.put(id, Map.copyOf(entry));
+        }
+        if (!states.isEmpty()) out.add(nStates + " states of " + states.size() + " block types answer a rule there (their other states keep their own)");
         // Locks and traps on types with their own Use: a Secured state with our Use, so picking and disarming can hold.
         List<String> secure = Engine.call(a -> a.typesToSecure(all));
         int sec = 0;
         for (String id : secure) {
             BlockType bt = BlockType.getAssetMap().getAsset(id);
+            if (t.containsKey(id) && !t.get(id).containsKey("Use")) {
+                out.add(id + ": a rule answers in one of its states, so it gets no " + SECURED + " state (locks there stay instant)");
+                continue;
+            }
             if (bt == null || t.containsKey(id) || !(secured.contains(id) || hasOwnUse(bt))) continue;
             t.put(id, Map.of("Secured", "CustomAffordances_Use_" + SECURED_HOLD_MS));
             sec++;
+        }
+        if (Engine.ports().settings.quietFurniture) {
+            // Nothing answers there yet, so the prompt is empty and F does nothing; a rule or a binding that comes while
+            // players are on answers at once, as a tap, and gets its prompt and its hold when the overlay is next written.
+            int quiet = 0;
+            for (String id : all) {
+                if (t.containsKey(id) || !quietType(id, BlockType.getAssetMap().getAsset(id))) continue;
+                t.put(id, Map.of("Use", "CustomAffordances_Use_0", "hint", QUIET_HINT));
+                quiet++;
+            }
+            out.add(quiet + " more types of furniture and decoration answer F quietly, for rules and bindings to come");
         }
         out.add(sec + " block types with their own Use get a " + SECURED + " state (locks and traps hold there)");
         if (current != null && t.equals(targets) && unpatched().isEmpty()) {
@@ -317,6 +423,17 @@ final class Patch {
     }
 
     /**
+     * True if our pack serves the type, or the game no longer knows which pack does. While it removes a pack, the game
+     * can visit one type twice; the second visit drops its record of the type's packs and throws, and the type's live
+     * definition stays (DefaultAssetMap.remove). Swapping again wouldn't mend that: it would do it to another type. So
+     * callers judge such a type by its live definition, which they check as well: our Use and prompt, or our state.
+     */
+    private static boolean servedByUs(String id) {
+        String pack = BlockType.getAssetMap().getAssetPack(id);
+        return pack == null ? BlockType.getAssetMap().getAsset(id) != null : isOurPack(pack);
+    }
+
+    /**
      * Copies the definitions into a new generation's folder and registers it, then unregisters the previous one. The
      * new pack is registered last, so it serves; the old one goes only afterwards, so there is no moment without our
      * Use (the joint test found that unregister-then-register leaves a gap of seconds). Serialized: one at a time.
@@ -331,14 +448,17 @@ final class Patch {
      * Two packs. The Use pack (our Use and prompt on types without their own) is written every time. The Secured pack
      * (a Secured state on chests and doors) only when its types change or one of them isn't served by it: removing
      * a generation that defines a hundred types with states stalls the asset system, and chunk loading with it, for
-     * up to a minute (tests/hytale/probes/RESULTS.md, "The Secured state"). The two never share a type.
+     * up to a minute. The two never share a type.
      */
     private static List<String> writeLocked() {
         // A client still joining drops out on UpdateBlockTypes. Nobody may join while a pack changes, nor for
         // a while after: the old generation's files are still being removed, which sends the update again (7 s seen).
         settlingUntil = System.currentTimeMillis() + SETTLE_MS + 30_000;
         try {
-            return writePacks();
+            List<String> out = writePacks();
+            // One came in while ours was registering, beneath it: the worker copies its blocks again.
+            if (!outOfDate(copied).isEmpty()) recheck();
+            return out;
         } finally {
             settlingUntil = System.currentTimeMillis() + SETTLE_MS;
         }
@@ -360,12 +480,23 @@ final class Patch {
         List<String> out = new ArrayList<>();
         for (String id : secured) {
             BlockType bt = BlockType.getAssetMap().getAsset(id);
-            if (bt == null || bt.getBlockKeyForState(SECURED) == null || !isOurPack(BlockType.getAssetMap().getAssetPack(id))) out.add(id);
+            if (bt == null || bt.getBlockKeyForState(SECURED) == null || !servedByUs(id)) out.add(id);
         }
         return out;
     }
 
+    /** The items another pack has defined, or stopped defining, since they were copied from these files. */
+    private static List<String> outOfDate(Map<String, Path> from) {
+        List<String> out = new ArrayList<>();
+        for (var e : from.entrySet()) if (!e.getValue().equals(source(e.getKey()))) out.add(e.getKey());
+        return out;
+    }
+
     private static List<String> writePack(boolean isSecured, Map<String, Map<String, String>> want) {
+        return writePack(isSecured, want, 0);
+    }
+
+    private static List<String> writePack(boolean isSecured, Map<String, Map<String, String>> want, int again) {
         List<String> out = new ArrayList<>();
         AssetModule am = AssetModule.get();
         int g = isSecured ? ++secGeneration : ++generation;
@@ -376,7 +507,8 @@ final class Patch {
             Path items = gen.resolve("Server/Item/Items/" + (isSecured ? "CustomAffordancesSecured" : "CustomAffordancesOverlay"));
             Files.createDirectories(items);
             Files.createDirectories(gen.resolve("Common"));
-            Set<String> done = new LinkedHashSet<>();
+            Set<String> done = new LinkedHashSet<>(), base = new LinkedHashSet<>(), states = new LinkedHashSet<>();
+            Map<String, Path> read = new LinkedHashMap<>();
             int missing = 0;
             for (var e : want.entrySet()) {
                 String id = e.getKey();
@@ -388,6 +520,7 @@ final class Patch {
                     out.add(id + ": no item definition found to copy; not patched");
                     continue;
                 }
+                read.put(itemId, src);
                 BsonDocument doc = BsonDocument.parse(Files.readString(src, StandardCharsets.UTF_8));
                 BsonDocument btDoc = doc.containsKey("BlockType") ? doc.getDocument("BlockType") : new BsonDocument();
                 if (isSecured) {
@@ -407,20 +540,63 @@ final class Patch {
                     state.put("Definitions", defs);
                     btDoc.put("State", state);
                 } else {
-                    BsonDocument inter = btDoc.containsKey("Interactions") ? btDoc.getDocument("Interactions") : new BsonDocument();
-                    inter.put("Use", new BsonString(e.getValue().get("Use")));
-                    btDoc.put("Interactions", inter);
-                    btDoc.put("InteractionHint", new BsonString(e.getValue().get("hint")));
+                    if (e.getValue().containsKey("Use")) {
+                        BsonDocument inter = btDoc.containsKey("Interactions") ? btDoc.getDocument("Interactions") : new BsonDocument();
+                        inter.put("Use", new BsonString(e.getValue().get("Use")));
+                        btDoc.put("Interactions", inter);
+                        btDoc.put("InteractionHint", new BsonString(e.getValue().get("hint")));
+                        base.add(id);
+                    }
+                    int before = states.size();
+                    for (var kv : e.getValue().entrySet()) {
+                        String k = kv.getKey();
+                        if (!k.startsWith(STATE_KEY) || !k.endsWith(".Use")) continue;
+                        String st = k.substring(STATE_KEY.length(), k.length() - ".Use".length());
+                        // A child's State replaces its parent's, so the state is changed only where this definition
+                        // writes it: one it inherits would lose its siblings.
+                        BsonDocument defs = btDoc.containsKey("State") && btDoc.getDocument("State").containsKey("Definitions")
+                            ? btDoc.getDocument("State").getDocument("Definitions") : null;
+                        if (defs == null || !defs.containsKey(st) || !defs.get(st).isDocument()) {
+                            out.add(id + ": its definition doesn't write the state " + st + " itself (it inherits it); not patched there");
+                            continue;
+                        }
+                        BsonDocument sd = defs.getDocument(st);
+                        BsonDocument si = sd.containsKey("Interactions") && sd.get("Interactions").isDocument() ? sd.getDocument("Interactions") : new BsonDocument();
+                        si.put("Use", new BsonString(kv.getValue()));
+                        sd.put("Interactions", si);
+                        sd.put("InteractionHint", new BsonString(e.getValue().get(STATE_KEY + st + ".hint")));
+                        states.add(id + "|" + st);
+                    }
+                    if (!base.contains(id) && states.size() == before) continue; // nothing of it patched
                 }
                 doc.put("BlockType", btDoc);
                 Files.writeString(items.resolve(itemId + ".json"), doc.toJson(JsonWriterSettings.builder().outputMode(JsonMode.RELAXED).indent(true).build()));
                 done.add(id);
+            }
+            Runnable hook = beforeRegister;
+            if (hook != null) {
+                beforeRegister = null;
+                hook.run();
+            }
+            // Another pack changed some of these blocks after they were read (AnimatedDeco takes seconds to write its own):
+            // on top of it, these copies would hide what it added. Read them again, once packs are quiet.
+            List<String> late = again < REDO_CAP ? outOfDate(read) : List.of();
+            if (!late.isEmpty()) {
+                deleteTree(gen);
+                if (isSecured) secGeneration--;
+                else generation--;
+                for (long wait; (wait = lastEvent + QUIET_MS - System.currentTimeMillis()) > 0; ) Thread.sleep(wait);
+                out.clear();
+                out.add("another pack changed " + late.size() + " of these items while " + name + " was being written; reading them again");
+                out.addAll(writePack(isSecured, want, again + 1));
+                return out;
             }
             PluginManifest m = new PluginManifest();
             m.setGroup("Hledjolf");
             m.setName(isSecured ? "CustomAffordancesSecured" : "CustomAffordancesOverlay");
             m.setVersion(Semver.fromString("1.0." + g));
             String was = isSecured ? currentSecured : current;
+            Set<String> before = new LinkedHashSet<>(isSecured ? secured : ours);
             boolean ok = am.registerPack(name, gen, m, AssetPack.PackSource.RUNTIME);
             if (!ok) {
                 out.add("WARNING the pack " + name + " didn't register; " + (was == null ? "none" : was) + " stays");
@@ -432,16 +608,39 @@ final class Patch {
                 securedTargets = new LinkedHashSet<>(want.keySet());
                 currentSecured = name;
             } else {
-                ours = Collections.unmodifiableSet(done);
-                EVER_OURS.addAll(done);
+                ours = Collections.unmodifiableSet(base);
+                oursStates = Collections.unmodifiableSet(states);
+                EVER_OURS.addAll(base);
                 nativeTypes = null;
                 current = name;
+                copied = read;
             }
             if (was != null) am.unregisterPack(was);
+            // The game can throw part way through removing the old generation (inside its own event dispatch, so
+            // nothing reaches us): check that each patched type is still served by the new one.
+            if (was != null && !isSecured) {
+                List<String> astray = new ArrayList<>();
+                List<String> lacking = unpatched(), unrecorded = new ArrayList<>();
+                for (String id : done) {
+                    String by = BlockType.getAssetMap().getAssetPack(id);
+                    if (name.equals(by)) continue;
+                    if (by == null && !lacking.contains(id)) unrecorded.add(id);
+                    else astray.add(id + " (" + by + ")");
+                }
+                if (!unrecorded.isEmpty()) out.add("the game lost its record of which pack serves " + unrecorded + " while removing " + was
+                    + "; each still has our Use and prompt");
+                out.add(astray.isEmpty() ? "after removing " + was + ", every patched type is served by " + name
+                    : "WARNING after removing " + was + ", " + astray.size() + " patched types aren't served by " + name + ": " + astray);
+            }
+            // A type that left the overlay goes back to its own definition; if the game had lost its record, it has none.
+            before.removeAll(done);
+            before.removeIf(id -> BlockType.getAssetMap().getAsset(id) != null);
+            if (!before.isEmpty()) out.add("WARNING the game no longer has these block types after the overlay changed; a restart brings them back: " + before);
             // The game's file watcher still looks at the folder just unregistered, so only the one before it goes now.
             if (g > 2) deleteTree(dir.resolve(prefix + (g - 2)));
             if (isSecured && !done.isEmpty()) Secure.reconcileAllLater(); // the Secured state exists now: make the blocks agree
-            out.add((isSecured ? "secured pack " : "overlay ") + name + " registered, " + done.size() + (isSecured ? " types with a " + SECURED + " state" : " types")
+            out.add((isSecured ? "secured pack " : "overlay ") + name + " registered, " + done.size() + (isSecured ? " types with a " + SECURED + " state"
+                    : " types" + (states.isEmpty() ? "" : " (" + states.size() + " in one state only)"))
                 + (missing > 0 ? ", " + missing + " without a definition" : "") + (was == null ? "" : "; " + was + " removed"));
         } catch (Exception ex) {
             out.add("WARNING the pack " + name + " failed: " + ex);
@@ -463,6 +662,16 @@ final class Patch {
         }
     }
 
+    /** For the self-test: writes the overlay again as it is. */
+    static List<String> rewrite() {
+        return write();
+    }
+
+    /** For the self-test: the file an item would be copied from now. */
+    static Path sourceOf(String itemId) {
+        return source(itemId);
+    }
+
     /** The topmost pack other than ours that holds this item: its file. */
     private static Path source(String itemId) {
         List<AssetPack> packs = AssetModule.get().getAssetPacks();
@@ -479,6 +688,26 @@ final class Patch {
     static List<String> unpatched() {
         List<String> out = new ArrayList<>();
         for (var e : targets.entrySet()) {
+            if (!e.getValue().containsKey("Use") && !e.getValue().containsKey("Secured")) {
+                // Only states of it are ours: each must still show our Use and prompt, served by our pack.
+                BlockType bt = BlockType.getAssetMap().getAsset(e.getKey());
+                for (var kv : e.getValue().entrySet()) {
+                    String k = kv.getKey();
+                    if (!k.startsWith(STATE_KEY) || !k.endsWith(".Use")) continue;
+                    String st = k.substring(STATE_KEY.length(), k.length() - ".Use".length());
+                    if (!oursStates.contains(e.getKey() + "|" + st)) continue; // never patched (it inherits the state)
+                    String key = bt == null ? null : bt.getBlockKeyForState(st);
+                    BlockType sb = key == null ? null : BlockType.getAssetMap().getAsset(key);
+                    var pk = sb == null ? null : sb.toPacket();
+                    boolean use = pk != null && pk.interactions != null && pk.interactions.keySet().stream().anyMatch(x -> x.name().equals("Use"));
+                    boolean serving = servedByUs(e.getKey());
+                    if (!use || !serving || !Objects.equals(pk.interactionHint, e.getValue().get(STATE_KEY + st + ".hint"))) {
+                        out.add(e.getKey());
+                        break;
+                    }
+                }
+                continue;
+            }
             if (!ours.contains(e.getKey()) && !secured.contains(e.getKey())) continue;
             BlockType bt = BlockType.getAssetMap().getAsset(e.getKey());
             if (bt == null) {
@@ -487,12 +716,12 @@ final class Patch {
             }
             if (secured.contains(e.getKey())) {
                 boolean has = bt.getBlockKeyForState(SECURED) != null;
-                if (!has || !isOurPack(BlockType.getAssetMap().getAssetPack(e.getKey()))) out.add(e.getKey());
+                if (!has || !servedByUs(e.getKey())) out.add(e.getKey());
                 continue;
             }
             var pk = bt.toPacket();
             boolean use = pk.interactions != null && pk.interactions.keySet().stream().anyMatch(k -> k.name().equals("Use"));
-            boolean serving = isOurPack(BlockType.getAssetMap().getAssetPack(e.getKey()));
+            boolean serving = servedByUs(e.getKey());
             if (!use || !serving || !Objects.equals(pk.interactionHint, e.getValue().get("hint"))) out.add(e.getKey());
         }
         return out;
@@ -513,6 +742,10 @@ final class Patch {
         lastEvent = System.currentTimeMillis(); // also before our first overlay: boot waits for quiet
         if (dir == null || targets.isEmpty()) return;
         log.accept("pack " + what + ": " + pack + "; re-checking once pack events are quiet");
+        recheck();
+    }
+
+    private static void recheck() {
         synchronized (WORKER_LOCK) {
             if (worker != null && worker.isAlive()) return;
             worker = new Thread(Patch::settle, "customaffordances-reapply");
@@ -529,8 +762,8 @@ final class Patch {
                     Thread.sleep(wait);
                     continue;
                 }
-                List<String> before = unpatched();
-                if (before.isEmpty()) {
+                List<String> before = unpatched(), late = outOfDate(copied);
+                if (before.isEmpty() && late.isEmpty()) {
                     log.accept(current == null ? "no overlay registered yet; nothing to re-check" : "every patched type answers F, served by " + current);
                     if (lastEvent + QUIET_MS <= System.currentTimeMillis()) return;
                     continue;
@@ -541,7 +774,8 @@ final class Patch {
                     return; // onLeave picks it up
                 }
                 tries++;
-                log.accept(before.size() + " types not served by us; re-applying (try " + tries + ")");
+                log.accept(before.size() + " types not served by us" + (late.isEmpty() ? "" : ", and " + late.size() + " copied before another pack changed them")
+                    + "; re-applying (try " + tries + ")");
                 for (String s : write()) log.accept(s);
                 Thread.sleep(500);
             }

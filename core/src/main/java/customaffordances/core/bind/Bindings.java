@@ -109,7 +109,7 @@ public interface Bindings {
     String bind(String ruleId, Selector selector, LossPolicy policy, Collection<String> audience);
 
     /**
-     * Binds a rule written on the spot, in the JSON of section 2 (parsed into maps and lists); anything but
+     * Binds a rule written on the spot, in the rule format's JSON (parsed into maps and lists); anything but
      * the verb may be left out. It lives and dies with this binding and matches nothing else.
      *
      * @throws IllegalArgumentException with the load errors if the rule doesn't load
@@ -128,7 +128,7 @@ public interface Bindings {
     /**
      * As {@link #bind(String, Selector, LossPolicy, Collection)}, saying who binds ({@code by}: a player's UUID or the
      * owner's name, announced with {@code bound}) and the latest a player-placed block may have been placed to count
-     * ({@code notPlacedAfter}, the clock's milliseconds; null: now). sections 29 and 30.
+     * ({@code notPlacedAfter}, the clock's milliseconds; null: now).
      */
     String bind(String ruleId, Selector selector, LossPolicy policy, Collection<String> audience, Long notPlacedAfter, String by);
 
@@ -141,6 +141,16 @@ public interface Bindings {
      */
     default String note(String handle) {
         return null;
+    }
+
+    /** On a block with a use of its own (a chest, a door), the verb is offered in the third slot (Hytale: Ctrl+F). */
+    String NOTE_NATIVE_USE = "native_use_third_slot";
+    /** Nothing answers for the named place ({@code within}), so the binding matches nothing. */
+    String NOTE_PLACE_UNANSWERED = "place_unanswered";
+
+    /** {@link #note(String)} as codes a program can read, in the order they were found; empty when there's nothing to say. */
+    default java.util.List<String> notes(String handle) {
+        return java.util.List.of();
     }
 
     /** Releases a binding. True if it was active. Announced as {@code unbound}, reason {@code released}. */
